@@ -1,0 +1,59 @@
+import cookieParser from "cookie-parser";
+import express, { type RequestHandler } from "express";
+import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
+import { authRouter } from "./auth/routes.js";
+import { requireUser } from "./auth/sessions.js";
+import { chatsRouter } from "./chat/routes.js";
+import { allowedOrigins, config } from "./config.js";
+import { q } from "./db/client.js";
+import { documentsRouter } from "./documents/routes.js";
+import { HttpError, errorHandler, notFoundHandler } from "./lib/errors.js";
+
+/**
+ * CSRF defence in depth: the session cookie is SameSite=Lax, and state-changing requests
+ * that carry an Origin header must come from the web app's origin.
+ */
+const checkOrigin: RequestHandler = (req, _res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (origin && !allowedOrigins.includes(origin)) {
+    return next(new HttpError(403, "bad_origin", "Request origin not allowed."));
+  }
+  next();
+};
+
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", config.TRUST_PROXY);
+  app.use(helmet());
+  app.use(cookieParser());
+  app.use(express.json({ limit: "100kb" }));
+  app.use(
+    "/api",
+    rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }),
+  );
+  app.use("/api", checkOrigin);
+
+  app.get("/api/health", async (_req, res) => {
+    await q("SELECT 1");
+    res.json({ ok: true });
+  });
+
+  const askLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    keyGenerator: (req) => req.user?.id ?? "anon",
+    message: { error: { code: "rate_limited", message: "You're asking questions too quickly. Wait a moment." } },
+  });
+
+  app.use("/api/auth", authRouter);
+  app.use("/api/documents", requireUser, documentsRouter);
+  app.post("/api/chats/:id/messages", requireUser, askLimiter);
+  app.use("/api/chats", requireUser, chatsRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}
