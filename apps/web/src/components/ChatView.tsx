@@ -1,6 +1,6 @@
 "use client";
 
-import type { MessageDTO } from "@app/shared";
+import type { AssistantPayload, MessageDTO } from "@app/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, ask } from "@/lib/api";
@@ -24,9 +24,15 @@ interface Props {
 }
 
 export function ChatView({ chatId: initialChatId, initialQuestion, initialScope }: Props) {
-  const { documents, refreshChats } = useWorkspace();
+  const { documents, refreshChats, setChatSources } = useWorkspace();
   const [chatId, setChatId] = useState(initialChatId);
   const [messages, setMessages] = useState<MessageDTO[]>([]);
+  // Every citation in this chat, for the "Sources" panel in the top bar.
+  useEffect(() => {
+    setChatSources(
+      messages.flatMap((m) => (m.role === "assistant" ? ((m.payload as AssistantPayload).citations ?? []) : [])),
+    );
+  }, [messages, setChatSources]);
   const [loading, setLoading] = useState(!!initialChatId);
   const [notFound, setNotFound] = useState(false);
   const [input, setInput] = useState("");

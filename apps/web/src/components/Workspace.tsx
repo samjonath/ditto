@@ -8,7 +8,8 @@ import { CHAT_MIN, SOURCE_DEFAULT, SOURCE_MIN } from "@/lib/layout";
 import { IconMenu, IconPanelRight } from "./icons";
 import { LogoMark } from "./Logo";
 import { Sidebar } from "./Sidebar";
-import { SourcePanel } from "./SourcePanel";
+import { SidePanel, SourceView, SourcesOverview, uniqueSources } from "./SourcePanel";
+import { docColors } from "@/lib/docColor";
 
 export interface UploadItem {
   key: string;
@@ -28,6 +29,8 @@ interface WorkspaceValue {
   refreshDocuments: () => Promise<void>;
   refreshChats: () => Promise<void>;
   openSource: (c: Citation) => void;
+  /** The open chat reports every citation in it, for the "Sources" panel. */
+  setChatSources: (c: Citation[]) => void;
   /** Uploads files; with documentId they become new versions of that document. */
   uploadFiles: (files: File[], documentId?: string) => Promise<void>;
   dismissUpload: (key: string) => void;
@@ -63,6 +66,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [source, setSource] = useState<Citation | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [chatSources, setChatSources] = useState<Citation[]>([]);
   const [sourceWidth, setSourceWidth] = useState(() => {
     const w = typeof window === "undefined" ? 0 : Number(localStorage.getItem(WIDTH_KEY));
     return w >= SOURCE_MIN ? w : SOURCE_DEFAULT;
@@ -128,8 +132,10 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     setNavOpen(false);
     setSource(null);
     setSourceOpen(false);
+    setChatSources([]);
   }
 
+  const closePanel = useCallback(() => setSourceOpen(false), []);
   const openSource = useCallback((c: Citation) => {
     setSource(c);
     setSourceOpen(true);
@@ -141,9 +147,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
       for (const file of files) {
         let target = documentId;
         if (!target) {
-          const match = documents.find(
-            (d) => d.current?.filename === file.name || d.pending?.filename === file.name,
-          );
+          const match = documents.find((d) => d.current?.filename === file.name || d.pending?.filename === file.name);
           if (match) {
             const choice = await new Promise<VersionChoice>((resolve) =>
               setVersionAsk({ file: file.name, doc: match.title, resolve }),
@@ -153,8 +157,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
           }
         }
         const key = `${Date.now()}-${Math.random()}`;
-        const patch = (p: Partial<UploadItem>) =>
-          setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
+        const patch = (p: Partial<UploadItem>) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
         setUploads((u) => [...u, { key, name: file.name, loaded: 0, total: file.size, state: "uploading" }]);
         try {
           const { document } = await api.upload(file, target, (loaded, total) =>
@@ -179,7 +182,18 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   const value = useMemo<WorkspaceValue | null>(
     () =>
       user
-        ? { user, documents, chats, uploads, refreshDocuments, refreshChats, openSource, uploadFiles, dismissUpload }
+        ? {
+            user,
+            documents,
+            chats,
+            uploads,
+            refreshDocuments,
+            refreshChats,
+            openSource,
+            setChatSources,
+            uploadFiles,
+            dismissUpload,
+          }
         : null,
     [user, documents, chats, uploads, refreshDocuments, refreshChats, openSource, uploadFiles, dismissUpload],
   );
@@ -198,11 +212,19 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   const maxSource = docked ? Math.max(SOURCE_MIN, Math.min(880, viewport - navWidth - CHAT_MIN)) : viewport - 24;
 
   const title = pageTitle(pathname, documents, chats);
+  // The panel shows the selected source, or (with none selected) every source in the chat.
+  const showPanel = sourceOpen && (!!source || chatSources.length > 0);
+  const sourceCount = uniqueSources(chatSources).length;
 
   return (
     <Ctx.Provider value={value}>
       <div className="flex h-full">
-        <Sidebar open={navOpen} onClose={() => setNavOpen(false)} collapsed={navCollapsed} onToggleCollapse={toggleNav} />
+        <Sidebar
+          open={navOpen}
+          onClose={() => setNavOpen(false)}
+          collapsed={navCollapsed}
+          onToggleCollapse={toggleNav}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 sm:px-4">
             <button
@@ -214,28 +236,57 @@ export function Workspace({ children }: { children: React.ReactNode }) {
             </button>
             <LogoMark size={22} className="text-ink lg:hidden" />
             <p className="min-w-0 truncate text-sm font-medium text-ink-soft">{title}</p>
-            {source && !sourceOpen && (
+            {(chatSources.length > 0 || source) && (
               <button
-                onClick={() => setSourceOpen(true)}
-                className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-rule bg-paper px-2.5 text-[0.8rem] text-ink-soft hover:border-cite hover:text-ink"
+                onClick={() => setSourceOpen((o) => !o)}
+                aria-expanded={showPanel}
+                title={showPanel ? "Hide sources" : source ? "Show the selected source" : "All sources in this chat"}
+                className={`ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8rem] transition-colors ${
+                  showPanel
+                    ? "border-cite bg-cite-soft text-cite-strong"
+                    : "border-rule bg-paper text-ink-soft hover:border-cite hover:text-ink"
+                }`}
               >
-                <IconPanelRight open={false} />
-                Show source
+                <IconPanelRight open={showPanel} />
+                Sources
+                {sourceCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 text-[0.7rem] font-semibold tabular-nums ${
+                      showPanel ? "bg-paper text-cite" : "bg-mist text-muted"
+                    }`}
+                  >
+                    {sourceCount}
+                  </span>
+                )}
               </button>
             )}
           </header>
           <main className="min-h-0 flex-1">{children}</main>
         </div>
-        {source && sourceOpen && (
-          <SourcePanel
-            key={`${source.versionId}:${source.page}:${source.quote}`}
-            citation={source}
+        {showPanel && (
+          <SidePanel
             width={Math.min(sourceWidth, maxSource)}
             maxWidth={maxSource}
             docked={docked}
             onWidthChange={changeSourceWidth}
-            onClose={() => setSourceOpen(false)}
-          />
+            onClose={closePanel}
+          >
+            {source ? (
+              <SourceView
+                key={`${source.versionId}:${source.page}:${source.quote}`}
+                citation={source}
+                onClose={closePanel}
+                onBack={chatSources.length > 0 ? () => setSource(null) : undefined}
+              />
+            ) : (
+              <SourcesOverview
+                citations={chatSources}
+                colorOf={docColors(documents)}
+                onOpen={openSource}
+                onClose={closePanel}
+              />
+            )}
+          </SidePanel>
         )}
       </div>
       {versionAsk && (
@@ -280,8 +331,8 @@ function VersionDialog({ ask, onChoose }: { ask: VersionAsk; onChoose: (c: Versi
           Is this a new version of &ldquo;{ask.doc}&rdquo;?
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          You already have a document from <span className="font-medium text-ink-soft">{ask.file}</span>. A new
-          version replaces it: answers switch to the new file once it&rsquo;s ready, and the old version is deleted.
+          You already have a document from <span className="font-medium text-ink-soft">{ask.file}</span>. A new version
+          replaces it: answers switch to the new file once it&rsquo;s ready, and the old version is deleted.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <button
