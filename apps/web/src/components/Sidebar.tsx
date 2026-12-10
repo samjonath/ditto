@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, formatBytes } from "@/lib/api";
+import { docColors } from "@/lib/docColor";
 import { IconFile, IconPanelLeft, IconPlus, IconTrash, IconUpload, IconUser, IconX } from "./icons";
 import { Logo, LogoMark } from "./Logo";
 import { ProgressBar, StatusLine } from "./StatusLine";
@@ -32,6 +33,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
     await refreshChats();
     if (pathname === `/chat/${id}`) router.push("/");
   }
+  const docColor = docColors(documents);
   const processing = documents.some(isProcessing) || uploads.some((u) => u.state !== "error");
 
   const pick = () => fileInput.current?.click();
@@ -172,7 +174,9 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                       href={href}
                       className={`flex gap-2.5 rounded-lg px-2.5 py-2 ${active ? "bg-mist" : "hover:bg-mist/70"}`}
                     >
-                      <IconFile className="mt-0.5 size-4 text-muted" />
+                      <span style={{ color: docColor(d.id) }}>
+                        <IconFile className="mt-0.5 size-4" />
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-ink">{d.title}</span>
                         <StatusLine doc={d} compact />

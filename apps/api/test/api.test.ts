@@ -195,6 +195,16 @@ describe("documents, isolation, versioning and deletion", () => {
     expect(done.message.payload.citations[0]!.page).toBe(1);
   });
 
+  it("records which documents each question searched", async () => {
+    const all = await askQ(alice, "What is the monthly rent?");
+    const allUser = all.events.find((e) => e.type === "user_message")!;
+    expect(allUser.message.payload.scope).toEqual({ all: true, documentIds: [docId] });
+
+    const one = await askQ(alice, "What is the monthly rent?", [docId]);
+    const oneUser = one.events.find((e) => e.type === "user_message")!;
+    expect(oneUser.message.payload.scope).toEqual({ all: false, documentIds: [docId] });
+  });
+
   it("abstains when nothing relevant is found (Q1)", async () => {
     const { events: ev } = await askQ(alice, "Who won the football world cup?");
     const done = ev.find((e) => e.type === "done")!;

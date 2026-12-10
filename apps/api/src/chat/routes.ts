@@ -1,4 +1,4 @@
-import type { AssistantPayload, ChatDTO, ChatStreamEvent, MessageDTO, Passage } from "@app/shared";
+import type { AssistantPayload, ChatDTO, ChatStreamEvent, MessageDTO, Passage, QuestionScope, UserPayload } from "@app/shared";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { uid } from "../auth/sessions.js";
@@ -21,7 +21,7 @@ interface MessageRow {
   id: string;
   role: "user" | "assistant";
   content: string;
-  payload: AssistantPayload | Record<string, never>;
+  payload: AssistantPayload | UserPayload;
   created_at: Date;
 }
 
@@ -143,10 +143,19 @@ chatsRouter.post("/:id/messages", async (req, res) => {
     .filter((m) => !m.redacted)
     .map<HistoryTurn>((m) => ({ role: m.role, content: m.content }));
 
+  // Record which documents this question searches, so the UI can show it next to the question.
+  const narrowed = documentIds?.length ? documentIds : null;
+  const searchable = await q<{ id: string }>(
+    `SELECT id FROM documents WHERE user_id = $1 AND current_version_id IS NOT NULL
+     AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[])) ORDER BY created_at`,
+    [userId, narrowed],
+  );
+  const scope: QuestionScope = { all: !narrowed, documentIds: searchable.map((r) => r.id) };
+
   const userMsg = await q1<MessageRow>(
-    `INSERT INTO messages (chat_id, user_id, role, content) VALUES ($1,$2,'user',$3)
+    `INSERT INTO messages (chat_id, user_id, role, content, payload) VALUES ($1,$2,'user',$3,$4)
      RETURNING id, role, content, payload, created_at`,
-    [chat.id, userId, content],
+    [chat.id, userId, content, JSON.stringify({ scope } satisfies UserPayload)],
   );
   if (chat.title === "New chat") {
     await q("UPDATE chats SET title = $2 WHERE id = $1", [chat.id, content.slice(0, 80)]);
@@ -170,12 +179,7 @@ chatsRouter.post("/:id/messages", async (req, res) => {
   };
 
   try {
-    const ready = await q1<{ n: string }>(
-      `SELECT count(*) AS n FROM documents WHERE user_id = $1 AND current_version_id IS NOT NULL
-       AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))`,
-      [userId, documentIds ?? null],
-    );
-    if (Number(ready?.n) === 0) {
+    if (searchable.length === 0) {
       const msg = await save(
         "You don't have any processed documents to search yet. Upload a document and wait until it shows as ready.",
         { status: "not_found", closest: [] },
@@ -188,7 +192,7 @@ chatsRouter.post("/:id/messages", async (req, res) => {
     if (history.length) send({ type: "stage", stage: "rewriting" });
     const standalone = await standaloneQuestion(history, content, userId);
     send({ type: "stage", stage: "searching" });
-    const ranked = await retrieve(userId, standalone, documentIds ?? null);
+    const ranked = await retrieve(userId, standalone, narrowed);
     const passages = selectPassages(ranked);
     // Scores only, never text: used to tune RERANK_MIN_SCORE on real questions.
     console.info(`[ask] top=${ranked.slice(0, 5).map((r) => r.score.toFixed(3)).join(",")} kept=${passages?.length ?? 0}`);

@@ -119,6 +119,33 @@ mark.evidence {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .pop-in {
+    animation: pop-in 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: bottom left;
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .chip-in {
+    animation: chip-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes chip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
   .panel-enter {
     animation: panel-in 180ms ease-out;
   }

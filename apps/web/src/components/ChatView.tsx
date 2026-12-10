@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, ask } from "@/lib/api";
 import { AssistantMessage, StreamingAnswer } from "./Answer";
-import { IconArrowUp, IconChevronDown, IconSearch } from "./icons";
+import { IconArrowUp } from "./icons";
+import { ScopeBadge } from "./ScopeBadge";
+import { ScopePicker } from "./ScopePicker";
+import { docColors } from "@/lib/docColor";
 import { useWorkspace } from "./Workspace";
 
 const STAGE_LABEL = {
@@ -27,7 +30,8 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const [loading, setLoading] = useState(!!initialChatId);
   const [notFound, setNotFound] = useState(false);
   const [input, setInput] = useState("");
-  const [scope, setScope] = useState<string>(initialScope ?? "");
+  // Documents to search; empty means all of them.
+  const [scope, setScope] = useState<string[]>(initialScope ? [initialScope] : []);
   const [stage, setStage] = useState<keyof typeof STAGE_LABEL | null>(null);
   const [streamText, setStreamText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,12 +43,20 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const autoAsked = useRef(false);
 
   const ready = documents.filter((d) => d.current);
+  // Ignore selections whose document is gone or not ready.
+  const selected = scope.filter((id) => ready.some((d) => d.id === id));
 
   useEffect(() => {
     if (!initialChatId) return;
     api
       .chat(initialChatId)
-      .then(({ messages }) => setMessages(messages))
+      .then(({ messages }) => {
+        setMessages(messages);
+        // Continue a conversation with the scope of its last question.
+        const last = [...messages].reverse().find((m) => m.role === "user");
+        const prev = last && "scope" in last.payload ? last.payload.scope : undefined;
+        if (prev && !prev.all) setScope(prev.documentIds);
+      })
       .catch((err) => err instanceof ApiError && err.status === 404 && setNotFound(true))
       .finally(() => setLoading(false));
   }, [initialChatId]);
@@ -80,7 +92,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
         setChatId(id);
         window.history.replaceState(null, "", `/chat/${id}`);
       }
-      for await (const ev of ask(id, content, scope ? [scope] : undefined, controller.signal)) {
+      for await (const ev of ask(id, content, selected.length ? selected : undefined, controller.signal)) {
         if (ev.type === "user_message") setMessages((m) => [...m, ev.message]);
         else if (ev.type === "stage") setStage(ev.stage);
         else if (ev.type === "delta") setStreamText((t) => t + ev.text);
@@ -152,7 +164,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                         <li key={d.id + q}>
                           <button
                             onClick={() => {
-                              setScope(d.id);
+                              setScope([d.id]);
                               void send(q);
                             }}
                             className="w-full rounded-xl border border-rule bg-paper px-4 py-3 text-left transition-colors hover:border-cite hover:bg-cite-soft/40"
@@ -172,7 +184,8 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
           <div className="space-y-8">
             {messages.map((m) =>
               m.role === "user" ? (
-                <div key={m.id} className="flex justify-end">
+                <div key={m.id} className="flex items-end justify-end gap-2">
+                  <ScopeBadge scope={"scope" in m.payload ? m.payload.scope : undefined} documents={documents} />
                   <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-cite-soft px-4 py-2.5 text-[0.95rem] leading-relaxed text-ink">
                     {m.content}
                   </p>
@@ -216,25 +229,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
         {/* Transparent band: the conversation fades out behind the scope picker instead of being cut off. */}
         <div className="bg-linear-to-b from-mist/0 to-mist px-4 pt-8 pb-2 sm:px-5">
           <div className="mx-auto max-w-[720px]">
-            {ready.length > 0 && (
-              <label className="pointer-events-auto relative inline-flex h-8 max-w-full items-center rounded-full border border-rule/80 bg-paper/70 pl-3 pr-8 text-[0.8rem] text-ink-soft backdrop-blur-sm hover:border-cite focus-within:border-cite">
-                <IconSearch className="size-3.5 text-muted" />
-                <span className="ml-1.5 shrink-0 text-muted">Search in</span>
-                <select
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                  className="ml-1 min-w-0 cursor-pointer appearance-none truncate bg-transparent font-medium text-ink focus:outline-none"
-                >
-                  <option value="">All documents</option>
-                  {ready.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
-                    </option>
-                  ))}
-                </select>
-                <IconChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted" />
-              </label>
-            )}
+            {ready.length > 0 && <ScopePicker documents={ready} value={selected} onChange={setScope} colorOf={docColors(documents)} />}
           </div>
         </div>
         {/* Solid area: the input and the hint below it. */}
@@ -254,9 +249,11 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                 maxLength={2000}
                 placeholder={
                   ready.length
-                    ? scope
-                      ? `Ask about ${ready.find((d) => d.id === scope)?.title ?? "this document"}`
-                      : "Ask about your documents"
+                    ? selected.length === 1
+                      ? `Ask about ${ready.find((d) => d.id === selected[0])?.title ?? "this document"}`
+                      : selected.length > 1
+                        ? `Ask about these ${selected.length} documents`
+                        : "Ask about your documents"
                     : "Upload a document to start asking"
                 }
                 aria-label="Your question"

@@ -68,11 +68,21 @@ export interface AssistantPayload {
   closest?: Passage[];
 }
 
+/** Which documents a question searched. `all` = the user didn't narrow it; ids are what was searchable then. */
+export interface QuestionScope {
+  all: boolean;
+  documentIds: string[];
+}
+
+export interface UserPayload {
+  scope?: QuestionScope;
+}
+
 export interface MessageDTO {
   id: string;
   role: "user" | "assistant";
   content: string;
-  payload: AssistantPayload | Record<string, never>;
+  payload: AssistantPayload | UserPayload;
   createdAt: string;
 }
 
