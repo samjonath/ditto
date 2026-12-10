@@ -4,18 +4,8 @@ import type { AssistantPayload, Citation, MessageDTO, Passage } from "@app/share
 import { useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { withCitationLinks } from "@/lib/citations";
 import { useWorkspace } from "./Workspace";
-
-/** Rebuilds the answer as markdown with citation links placed right after the text they support. */
-function withCitationLinks(payload: AssistantPayload): string {
-  return (payload.segments ?? [])
-    .map((s) => {
-      if (!s.cites.length) return s.text;
-      const links = s.cites.map((i) => `[${i + 1}](#cite-${i})`).join("");
-      return s.text.replace(/(\s*)$/, `${links}$1`);
-    })
-    .join("");
-}
 
 function citationComponents(citations: Citation[], open: (c: Citation) => void): Components {
   return {

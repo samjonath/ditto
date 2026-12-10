@@ -123,11 +123,12 @@ export async function answer(opts: {
   const { userId, history, question, standalone, passages, onDelta, signal } = opts;
   await preflight(MODELS.answer);
 
-  const results: BetaSearchResult[] = passages.map((p) => ({
+  const blocks = passages.map((p) => citableBlocks(p.content));
+  const results: BetaSearchResult[] = passages.map((p, i) => ({
     type: "search_result",
     source: `chunk:${p.id}`,
     title: `${p.documentTitle} (${pageLabel(p)})${p.headingPath ? ` - ${p.headingPath}` : ""}`,
-    content: citableBlocks(p.content),
+    content: blocks[i]!,
     citations: { enabled: true },
   }));
 
@@ -174,7 +175,11 @@ export async function answer(opts: {
     for (const c of block.citations ?? []) {
       if (c.type !== "search_result_location") continue;
       const chunk = byIndex[c.search_result_index];
-      if (chunk) raw.push({ seg, chunk, quote: c.cited_text });
+      if (!chunk) continue;
+      // cited_text joins multi-block spans with no separator ("month.A late fee"), which breaks
+      // highlighting. Rebuild the quote from our own blocks, keeping the line breaks.
+      const span = blocks[c.search_result_index]?.slice(c.start_block_index, c.end_block_index) ?? [];
+      raw.push({ seg, chunk, quote: span.length ? span.map((b) => b.text).join("\n") : c.cited_text });
     }
   }
   const pages = await locatePages(userId, raw);
