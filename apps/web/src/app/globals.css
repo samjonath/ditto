@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@theme {
+  --color-mist: #eef1f4;
+  --color-paper: #ffffff;
+  --color-ink: #1b2430;
+  --color-ink-soft: #3a4656;
+  --color-muted: #5b6775;
+  --color-rule: #d5dbe2;
+  --color-cite: #2456a6;
+  --color-cite-soft: #e3ebf7;
+  --color-mark: #f5dc5a;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fbf1db;
+  --color-danger: #a32020;
+
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+}
+
+html,
+body {
+  background: var(--color-mist);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cite);
+  outline-offset: 2px;
+}
+
+/* Reading text: answers and source passages */
+.prose-answer {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.prose-answer p {
+  margin: 0 0 0.85em;
+}
+.prose-answer ul,
+.prose-answer ol {
+  margin: 0 0 0.85em;
+  padding-left: 1.35em;
+}
+.prose-answer ul {
+  list-style: disc;
+}
+.prose-answer ol {
+  list-style: decimal;
+}
+.prose-answer li {
+  margin: 0.2em 0;
+}
+.prose-answer strong {
+  font-weight: 600;
+}
+.prose-answer h1,
+.prose-answer h2,
+.prose-answer h3 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.1em 0 0.4em;
+}
+.prose-answer h1 {
+  font-size: 1.3rem;
+}
+.prose-answer h2 {
+  font-size: 1.15rem;
+}
+.prose-answer h3 {
+  font-size: 1.05rem;
+}
+.prose-answer table {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  border-collapse: collapse;
+  margin: 0.4em 0 1em;
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.prose-answer th,
+.prose-answer td {
+  border: 1px solid var(--color-rule);
+  padding: 0.35em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-answer th {
+  background: var(--color-mist);
+  font-weight: 600;
+}
+.prose-answer code {
+  font-size: 0.9em;
+  background: var(--color-mist);
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+}
+.prose-answer > :last-child {
+  margin-bottom: 0;
+}
+
+mark.evidence {
+  background: linear-gradient(transparent 12%, var(--color-mark) 12%, var(--color-mark) 88%, transparent 88%);
+  color: inherit;
+  padding: 0 0.1em;
+  scroll-margin: 6rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel-enter {
+    animation: panel-in 180ms ease-out;
+  }
+  @keyframes panel-in {
+    from {
+      transform: translateX(16px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
