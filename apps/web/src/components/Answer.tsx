@@ -1,11 +1,13 @@
 "use client";
 
 import type { AssistantPayload, Citation, MessageDTO, Passage } from "@app/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { withCitationLinks } from "@/lib/citations";
+import { docColors } from "@/lib/docColor";
 import { plainText } from "@/lib/plain";
+import { IconChevronDown } from "./icons";
 import { useWorkspace } from "./Workspace";
 
 function citationComponents(citations: Citation[], open: (c: Citation) => void): Components {
@@ -19,7 +21,9 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
             type="button"
             onClick={() => open(c)}
             title={c.deleted ? `Source deleted: ${c.documentTitle}` : `${c.documentTitle}, page ${c.page}`}
-            aria-label={c.deleted ? `Citation ${c.n}, source deleted` : `Citation ${c.n}: ${c.documentTitle}, page ${c.page}`}
+            aria-label={
+              c.deleted ? `Citation ${c.n}, source deleted` : `Citation ${c.n}: ${c.documentTitle}, page ${c.page}`
+            }
             className={`mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] px-1 font-sans text-[0.68rem] font-semibold leading-none ${
               c.deleted
                 ? "bg-danger/10 text-danger line-through decoration-1 hover:bg-danger hover:text-white"
@@ -36,32 +40,128 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
   };
 }
 
+/** Above this many sources the list starts collapsed to a per-document summary. */
+const COLLAPSE_AFTER = 3;
+
 function SourcesList({ citations }: { citations: Citation[] }) {
-  const { openSource } = useWorkspace();
+  const { openSource, documents } = useWorkspace();
+  // Until the reader toggles it, the default follows the count (citations arrive while the answer streams).
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const open = toggled ?? citations.length <= COLLAPSE_AFTER;
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    setOpen(!open);
+    // Once expanded, bring the list into view (the composer overlays the bottom of the chat).
+    if (!open) setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 320);
+  };
   if (!citations.length) return null;
+
+  const colorOf = docColors(documents);
+  const groups: { documentId: string; title: string; deleted: boolean; items: Citation[] }[] = [];
+  for (const c of citations) {
+    const g = groups.find((x) => x.documentId === c.documentId);
+    if (g) g.items.push(c);
+    else groups.push({ documentId: c.documentId, title: c.documentTitle, deleted: !!c.deleted, items: [c] });
+  }
+  const collapsible = citations.length > COLLAPSE_AFTER;
+  const summary = `${citations.length} ${citations.length === 1 ? "source" : "sources"}${
+    groups.length > 1 ? ` from ${groups.length} documents` : ""
+  }`;
+
   return (
-    <ol className="mt-4 space-y-1 border-t border-rule pt-3 text-sm">
-      {citations.map((c) => (
-        <li key={c.n} className="flex gap-2">
-          <span className={`w-5 shrink-0 text-right font-semibold ${c.deleted ? "text-danger" : "text-cite"}`}>{c.n}</span>
-          <button
-            type="button"
-            onClick={() => openSource(c)}
-            className="min-w-0 text-left text-ink-soft hover:text-ink"
-          >
-            <span className={`font-medium ${c.deleted ? "line-through decoration-danger/50" : ""}`}>{c.documentTitle}</span>
-            , page {c.page}
-            {c.deleted ? (
-              <span className="ml-2 inline-flex items-center rounded-full bg-danger/10 px-2 py-px text-[0.72rem] font-medium text-danger">
-                Source deleted
-              </span>
-            ) : (
-              <span className="block truncate text-muted">&ldquo;{plainText(c.quote)}&rdquo;</span>
-            )}
-          </button>
-        </li>
-      ))}
-    </ol>
+    <div ref={box} className="mt-5 scroll-mb-44 border-t border-rule pt-3">
+      {collapsible && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="group flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
+        >
+          <span className="font-medium text-ink">{summary}</span>
+          {!open && (
+            <span className="flex flex-wrap gap-1.5">
+              {groups.map((g) => (
+                <span
+                  key={g.documentId}
+                  className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-ink-soft"
+                >
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: colorOf(g.documentId) }} />
+                  <span className={`truncate ${g.deleted ? "line-through" : ""}`}>{g.title}</span>
+                  <span className="tabular-nums text-muted">{g.items.length}</span>
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="ml-auto inline-flex items-center gap-1 text-xs text-cite">
+            {open ? "Hide" : "Show"}
+            <IconChevronDown className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+      )}
+
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        }`}
+        inert={!open}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className={`space-y-3 ${collapsible ? "pt-2" : ""}`}>
+            {groups.map((g) => (
+              <section key={g.documentId} aria-label={`Sources from ${g.title}`}>
+                <h4 className="mb-1 flex items-center gap-2 px-2 text-[0.8rem] font-medium text-ink">
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: colorOf(g.documentId) }} />
+                  <span className={`truncate ${g.deleted ? "text-danger line-through decoration-danger/50" : ""}`}>
+                    {g.title}
+                  </span>
+                  {g.deleted && (
+                    <span className="rounded-full bg-danger/10 px-2 py-px text-[0.7rem] font-medium text-danger">
+                      Source deleted
+                    </span>
+                  )}
+                </h4>
+                <ol
+                  className="space-y-0.5 border-l-2 pl-1.5 ml-[11px]"
+                  style={{ borderColor: `${colorOf(g.documentId)}40` }}
+                >
+                  {g.items.map((c) => (
+                    <li key={c.n}>
+                      <button
+                        type="button"
+                        onClick={() => openSource(c)}
+                        aria-label={`Open source ${c.n}: ${c.documentTitle}, page ${c.page}`}
+                        className="group/row flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
+                      >
+                        <span
+                          className={`mt-px inline-flex h-[1.15rem] min-w-[1.15rem] shrink-0 items-center justify-center rounded-[5px] px-1 text-[0.68rem] font-semibold transition-colors ${
+                            c.deleted
+                              ? "bg-danger/10 text-danger group-hover/row:bg-danger group-hover/row:text-white"
+                              : "bg-cite-soft text-cite group-hover/row:bg-cite group-hover/row:text-white"
+                          }`}
+                        >
+                          {c.n}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="text-xs text-muted">Page {c.page}</span>
+                          {!c.deleted && (
+                            <span className="block truncate text-ink-soft group-hover/row:text-ink">
+                              &ldquo;{plainText(c.quote)}&rdquo;
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 shrink-0 text-xs text-cite opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100">
+                          View
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -97,9 +197,12 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
                   })
                 }
               >
-                {p.documentTitle}, {p.pageEnd > p.pageStart ? `pages ${p.pageStart}–${p.pageEnd}` : `page ${p.pageStart}`}
+                {p.documentTitle},{" "}
+                {p.pageEnd > p.pageStart ? `pages ${p.pageStart}–${p.pageEnd}` : `page ${p.pageStart}`}
               </button>
-              <p className="mt-1 line-clamp-4 font-serif text-[0.95rem] leading-relaxed text-ink-soft">{plainText(p.text)}</p>
+              <p className="mt-1 line-clamp-4 font-serif text-[0.95rem] leading-relaxed text-ink-soft">
+                {plainText(p.text)}
+              </p>
             </li>
           ))}
         </ul>
