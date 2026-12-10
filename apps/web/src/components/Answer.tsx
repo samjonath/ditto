@@ -4,14 +4,14 @@ import type { AssistantPayload, Citation, MessageDTO, Passage } from "@app/share
 import { useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { withCitationLinks } from "@/lib/citations";
+import { sourceKey, withCitationLinks } from "@/lib/citations";
 import { docColors } from "@/lib/docColor";
 import { plainText } from "@/lib/plain";
 import { FadeRow } from "./FadeRow";
 import { IconChevronDown, IconFile, IconSearch } from "./icons";
 import { useWorkspace } from "./Workspace";
 
-function citationComponents(citations: Citation[], open: (c: Citation) => void): Components {
+function citationComponents(citations: Citation[], open: (c: Citation) => void, active: string | null): Components {
   return {
     a({ href, children }) {
       const m = href?.match(/^#cite-(\d+)$/);
@@ -21,6 +21,9 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
           <button
             type="button"
             onClick={() => open(c)}
+            data-source={sourceKey(c)}
+            data-inline="true"
+            aria-current={sourceKey(c) === active ? "true" : undefined}
             title={c.deleted ? `Source deleted: ${c.documentTitle}` : `${c.documentTitle}, page ${c.page}`}
             aria-label={
               c.deleted ? `Citation ${c.n}, source deleted` : `Citation ${c.n}: ${c.documentTitle}, page ${c.page}`
@@ -28,7 +31,9 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
             className={`mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] px-1 font-sans text-[0.68rem] font-semibold leading-none ${
               c.deleted
                 ? "bg-danger/10 text-danger line-through decoration-1 hover:bg-danger hover:text-white"
-                : "bg-cite-soft text-cite hover:bg-cite hover:text-white"
+                : sourceKey(c) === active
+                  ? "bg-cite text-white ring-2 ring-cite/30"
+                  : "bg-cite-soft text-cite hover:bg-cite hover:text-white"
             }`}
           >
             {children}
@@ -45,7 +50,7 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
 const COLLAPSE_AFTER = 3;
 
 function SourcesList({ citations }: { citations: Citation[] }) {
-  const { openSource, documents } = useWorkspace();
+  const { openSource, documents, activeSource } = useWorkspace();
   // Until the reader toggles it, the default follows the count (citations arrive while the answer streams).
   const [toggled, setOpen] = useState<boolean | null>(null);
   const open = toggled ?? citations.length <= COLLAPSE_AFTER;
@@ -130,8 +135,12 @@ function SourcesList({ citations }: { citations: Citation[] }) {
                       <button
                         type="button"
                         onClick={() => openSource(c)}
+                        data-source={sourceKey(c)}
+                        aria-current={sourceKey(c) === activeSource ? "true" : undefined}
                         aria-label={`Open source ${c.n}: ${c.documentTitle}, page ${c.page}`}
-                        className="group/row flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
+                        className={`group/row flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper ${
+                          sourceKey(c) === activeSource ? "bg-paper ring-1 ring-cite/40" : ""
+                        }`}
                       >
                         <span
                           className={`mt-px inline-flex h-[1.15rem] min-w-[1.15rem] shrink-0 items-center justify-center rounded-[5px] px-1 text-[0.68rem] font-semibold transition-colors ${
@@ -242,7 +251,7 @@ function SearchNote({ payload }: { payload: AssistantPayload }) {
 }
 
 export function AssistantMessage({ message }: { message: MessageDTO }) {
-  const { openSource } = useWorkspace();
+  const { openSource, activeSource } = useWorkspace();
   const payload = message.payload as AssistantPayload;
 
   if (payload.status === "redacted") {
@@ -273,7 +282,7 @@ export function AssistantMessage({ message }: { message: MessageDTO }) {
     <div>
       <SearchNote payload={payload} />
       <div className="prose-answer">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={citationComponents(citations, openSource)}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={citationComponents(citations, openSource, activeSource)}>
           {withCitationLinks(payload)}
         </ReactMarkdown>
       </div>
@@ -291,7 +300,7 @@ export function AssistantMessage({ message }: { message: MessageDTO }) {
 export function StreamingAnswer({ text }: { text: string }) {
   return (
     <div className="prose-answer">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={citationComponents([], () => {})}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={citationComponents([], () => {}, null)}>
         {text}
       </ReactMarkdown>
     </div>

@@ -133,6 +133,21 @@ mark.evidence {
       transform: none;
     }
   }
+  /* A citation marker revealed from the Sources panel. */
+  .cite-flash {
+    animation: cite-flash 1.4s ease-out;
+  }
+  @keyframes cite-flash {
+    0%,
+    30% {
+      box-shadow: 0 0 0 0 rgba(28, 107, 88, 0.55);
+      transform: scale(1.18);
+    }
+    100% {
+      box-shadow: 0 0 0 10px rgba(28, 107, 88, 0);
+      transform: none;
+    }
+  }
   .chip-in {
     animation: chip-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }

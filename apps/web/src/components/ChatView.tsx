@@ -230,7 +230,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
           void send(input);
         }}
         ref={composer}
-        className="pointer-events-none absolute inset-x-0 bottom-0"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20"
       >
         {/* Transparent band: the conversation fades out behind the scope picker instead of being cut off. */}
         <div className="bg-linear-to-b from-mist/0 to-mist px-4 pt-8 pb-2 sm:px-5">

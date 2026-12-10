@@ -10,6 +10,7 @@ import { LogoMark } from "./Logo";
 import { Sidebar } from "./Sidebar";
 import { SidePanel, SourceView, SourcesOverview, uniqueSources } from "./SourcePanel";
 import { docColors } from "@/lib/docColor";
+import { revealInChat, sourceKey } from "@/lib/citations";
 
 export interface UploadItem {
   key: string;
@@ -29,6 +30,8 @@ interface WorkspaceValue {
   refreshDocuments: () => Promise<void>;
   refreshChats: () => Promise<void>;
   openSource: (c: Citation) => void;
+  /** Key (sourceKey) of the source showing in the panel, so its markers in the chat stay highlighted. */
+  activeSource: string | null;
   /** The open chat reports every citation in it, for the "Sources" panel. */
   setChatSources: (c: Citation[]) => void;
   /** Uploads files; with documentId they become new versions of that document. */
@@ -136,6 +139,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   }
 
   const closePanel = useCallback(() => setSourceOpen(false), []);
+  const activeSource = source && sourceOpen ? sourceKey(source) : null;
   const openSource = useCallback((c: Citation) => {
     setSource(c);
     setSourceOpen(true);
@@ -190,12 +194,24 @@ export function Workspace({ children }: { children: React.ReactNode }) {
             refreshDocuments,
             refreshChats,
             openSource,
+            activeSource,
             setChatSources,
             uploadFiles,
             dismissUpload,
           }
         : null,
-    [user, documents, chats, uploads, refreshDocuments, refreshChats, openSource, uploadFiles, dismissUpload],
+    [
+      user,
+      documents,
+      chats,
+      uploads,
+      refreshDocuments,
+      refreshChats,
+      openSource,
+      activeSource,
+      uploadFiles,
+      dismissUpload,
+    ],
   );
 
   if (!value) {
@@ -282,7 +298,10 @@ export function Workspace({ children }: { children: React.ReactNode }) {
               <SourcesOverview
                 citations={chatSources}
                 colorOf={docColors(documents)}
-                onOpen={openSource}
+                onOpen={(c) => {
+                  openSource(c);
+                  revealInChat(c);
+                }}
                 onClose={closePanel}
               />
             )}

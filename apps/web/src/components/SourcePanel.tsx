@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ApiError, api } from "@/lib/api";
 import { markQuote, remarkEvidence } from "@/lib/highlight";
+import { sourceKey } from "@/lib/citations";
 import { plainText } from "@/lib/plain";
 import { IconArrowLeft, IconExternal, IconPanelRight } from "./icons";
 import { SOURCE_DEFAULT, SOURCE_MIN } from "@/lib/layout";
@@ -238,7 +239,7 @@ export function SourceView({ citation, onClose, onBack }: Props) {
 export function uniqueSources(citations: Citation[]): { citation: Citation; uses: number }[] {
   const seen = new Map<string, { citation: Citation; uses: number }>();
   for (const c of citations) {
-    const k = c.deleted ? `${c.documentId}|${c.page}|deleted` : `${c.versionId}|${c.page}|${c.quote}`;
+    const k = sourceKey(c);
     const hit = seen.get(k);
     if (hit) hit.uses++;
     else seen.set(k, { citation: c, uses: 1 });
