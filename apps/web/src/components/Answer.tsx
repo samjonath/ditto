@@ -8,7 +8,7 @@ import { withCitationLinks } from "@/lib/citations";
 import { docColors } from "@/lib/docColor";
 import { plainText } from "@/lib/plain";
 import { FadeRow } from "./FadeRow";
-import { IconChevronDown } from "./icons";
+import { IconChevronDown, IconFile, IconSearch } from "./icons";
 import { useWorkspace } from "./Workspace";
 
 function citationComponents(citations: Citation[], open: (c: Citation) => void): Components {
@@ -212,6 +212,35 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
   );
 }
 
+/**
+ * How the question was read: the rewritten follow-up that was actually searched, and whether the
+ * documents were read in full. Makes a wrong reading of "this" visible instead of silent.
+ */
+function SearchNote({ payload }: { payload: AssistantPayload }) {
+  if (!payload.searchedFor && !payload.readWhole) return null;
+  return (
+    <p className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+      {payload.searchedFor && (
+        <span className="inline-flex min-w-0 items-start gap-1.5" title="Your follow-up, rewritten to stand on its own">
+          <IconSearch className="mt-px size-3.5 shrink-0" />
+          <span className="line-clamp-2">
+            Searched for <span className="text-ink-soft">&ldquo;{payload.searchedFor}&rdquo;</span>
+          </span>
+        </span>
+      )}
+      {payload.readWhole && (
+        <span
+          className="inline-flex items-center gap-1 rounded-full bg-cite-soft px-2 py-0.5 text-cite"
+          title="These documents are short, so the whole text was read, not just the most relevant passages"
+        >
+          <IconFile className="size-3" />
+          Read in full
+        </span>
+      )}
+    </p>
+  );
+}
+
 export function AssistantMessage({ message }: { message: MessageDTO }) {
   const { openSource } = useWorkspace();
   const payload = message.payload as AssistantPayload;
@@ -221,14 +250,17 @@ export function AssistantMessage({ message }: { message: MessageDTO }) {
   }
   if (payload.status === "not_found") {
     return (
-      <div className="rounded-lg border border-dashed border-warn/50 bg-warn-soft px-4 py-3.5">
-        <p className="font-medium text-warn">Not found in your documents</p>
-        <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">
-          {message.content === "I couldn't find this in your documents."
-            ? "None of your documents clearly answer this, so no answer was given rather than a guess. Try rephrasing, or check that the right document is uploaded."
-            : message.content}
-        </p>
-        <ClosestPassages passages={payload.closest ?? []} />
+      <div>
+        <SearchNote payload={payload} />
+        <div className="rounded-lg border border-dashed border-warn/50 bg-warn-soft px-4 py-3.5">
+          <p className="font-medium text-warn">Not found in your documents</p>
+          <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">
+            {message.content === "I couldn't find this in your documents."
+              ? "None of your documents clearly answer this, so no answer was given rather than a guess. Try rephrasing, or check that the right document is uploaded."
+              : message.content}
+          </p>
+          <ClosestPassages passages={payload.closest ?? []} />
+        </div>
       </div>
     );
   }
@@ -239,6 +271,7 @@ export function AssistantMessage({ message }: { message: MessageDTO }) {
   const citations = payload.citations ?? [];
   return (
     <div>
+      <SearchNote payload={payload} />
       <div className="prose-answer">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={citationComponents(citations, openSource)}>
           {withCitationLinks(payload)}

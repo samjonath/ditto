@@ -31,6 +31,11 @@ const EnvSchema = z.object({
 
   /** Minimum rerank relevance score for the best passage; below it we abstain (D-011). */
   RERANK_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.35),
+  /**
+   * When the documents being searched hold at most this many tokens in total, the answer model reads
+   * all of them instead of the top passages, so counting and overview questions work (D-018).
+   */
+  WHOLE_DOC_MAX_TOKENS: z.coerce.number().int().min(0).default(30_000),
   /** Run the ingestion worker inside this process. */
   RUN_WORKER: bool.default(true),
 });

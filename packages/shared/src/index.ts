@@ -66,6 +66,10 @@ export interface AssistantPayload {
   citations?: Citation[];
   /** For not_found: the closest passages we did find, so the user can judge. */
   closest?: Passage[];
+  /** The standalone question that was searched, when a follow-up was rewritten (differs from what the user typed). */
+  searchedFor?: string;
+  /** The answer read the documents in full rather than the top passages (small documents, D-018). */
+  readWhole?: boolean;
 }
 
 /** Which documents a question searched. `all` = the user didn't narrow it; ids are what was searchable then. */

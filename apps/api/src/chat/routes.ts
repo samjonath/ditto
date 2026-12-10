@@ -145,12 +145,19 @@ chatsRouter.post("/:id/messages", async (req, res) => {
 
   // Record which documents this question searches, so the UI can show it next to the question.
   const narrowed = documentIds?.length ? documentIds : null;
-  const searchable = await q<{ id: string }>(
-    `SELECT id FROM documents WHERE user_id = $1 AND current_version_id IS NOT NULL
+  const searchable = await q<{ id: string; title: string }>(
+    `SELECT id, title FROM documents WHERE user_id = $1 AND current_version_id IS NOT NULL
      AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[])) ORDER BY created_at`,
     [userId, narrowed],
   );
   const scope: QuestionScope = { all: !narrowed, documentIds: searchable.map((r) => r.id) };
+  // Did the user switch documents since the previous question? Then "this" means the new ones.
+  const previous = await q1<{ scope: QuestionScope | null }>(
+    `SELECT payload->'scope' AS scope FROM messages WHERE chat_id = $1 AND user_id = $2 AND role = 'user'
+     ORDER BY created_at DESC LIMIT 1`,
+    [chat.id, userId],
+  );
+  const scopeChanged = !!previous?.scope && !sameScope(previous.scope, scope);
 
   const userMsg = await q1<MessageRow>(
     `INSERT INTO messages (chat_id, user_id, role, content, payload) VALUES ($1,$2,'user',$3,$4)
@@ -190,19 +197,28 @@ chatsRouter.post("/:id/messages", async (req, res) => {
     }
 
     if (history.length) send({ type: "stage", stage: "rewriting" });
-    const standalone = await standaloneQuestion(history, content, userId);
+    const standalone = await standaloneQuestion(history, content, userId, {
+      titles: searchable.map((r) => r.title),
+      changed: scopeChanged,
+    });
+    // Shown with the answer, so a wrong reading of a follow-up is visible instead of silent.
+    const searchedFor = standalone !== content ? { searchedFor: standalone } : {};
     send({ type: "stage", stage: "searching" });
-    const ranked = await retrieve(userId, standalone, narrowed);
-    const passages = selectPassages(ranked);
+    const retrieval = await retrieve(userId, standalone, narrowed);
+    const { ranked } = retrieval;
+    const passages = selectPassages(retrieval);
     // Scores only, never text: used to tune RERANK_MIN_SCORE on real questions.
-    console.info(`[ask] top=${ranked.slice(0, 5).map((r) => r.score.toFixed(3)).join(",")} kept=${passages?.length ?? 0}`);
+    console.info(
+      `[ask] top=${ranked.slice(0, 5).map((r) => r.score.toFixed(3)).join(",")} kept=${passages?.length ?? 0}` +
+        ` whole=${!!retrieval.whole} rewritten=${standalone !== content} scopeChanged=${scopeChanged}`,
+    );
 
     if (!passages) {
       // D-011: abstain instead of guessing. Show what we did find.
       const closest = ranked.slice(0, 3);
       const msg = await save(
         "I couldn't find this in your documents.",
-        { status: "not_found", closest: closest.map(toPassage) },
+        { status: "not_found", closest: closest.map(toPassage), ...searchedFor },
         closest.map((c) => c.documentId),
       );
       send({ type: "done", message: msg });
@@ -216,12 +232,19 @@ chatsRouter.post("/:id/messages", async (req, res) => {
       question: content,
       standalone,
       passages,
+      complete: !!retrieval.whole,
       onDelta: (text) => send({ type: "delta", text }),
       signal: abort.signal,
     });
     const msg = await save(
       result.text,
-      { status: result.refused ? "error" : "answered", segments: result.segments, citations: result.citations },
+      {
+        status: result.refused ? "error" : "answered",
+        segments: result.segments,
+        citations: result.citations,
+        ...searchedFor,
+        ...(retrieval.whole && { readWhole: true }),
+      },
       passages.map((p) => p.documentId), // every document the answer could derive from (D-010)
     );
     send({ type: "done", message: msg });
@@ -238,3 +261,10 @@ chatsRouter.post("/:id/messages", async (req, res) => {
     res.end();
   }
 });
+
+function sameScope(a: QuestionScope, b: QuestionScope): boolean {
+  if (a.all !== b.all) return false;
+  if (a.all) return true; // "all documents" both times, even if a document was added in between
+  const ids = new Set(a.documentIds);
+  return ids.size === new Set(b.documentIds).size && b.documentIds.every((id) => ids.has(id));
+}

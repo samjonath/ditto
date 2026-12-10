@@ -41,16 +41,17 @@ vi.mock("../src/ingest/summarize.js", async (orig) => ({
 
 vi.mock("../src/chat/answer.js", async (orig) => ({
   ...(await orig<typeof import("../src/chat/answer.js")>()),
-  standaloneQuestion: async (_h: unknown, q: string) => q,
-  answer: async (opts: { passages: { documentId: string; versionId: string; documentTitle: string; pageStart: number; content: string }[] }) => {
-    const p = opts.passages[0]!;
+  standaloneQuestion: vi.fn(async (_h: unknown, q: string) => q),
+  // Answers from the most relevant passage it was given.
+  answer: vi.fn(async (opts: { passages: { documentId: string; versionId: string; documentTitle: string; pageStart: number; content: string; score: number }[] }) => {
+    const p = [...opts.passages].sort((a, b) => b.score - a.score)[0]!;
     return {
       text: `Answer from: ${p.content}`,
       segments: [{ text: `Answer from: ${p.content}`, cites: [0] }],
       citations: [{ n: 1, documentId: p.documentId, versionId: p.versionId, documentTitle: p.documentTitle, page: p.pageStart, quote: p.content }],
       refused: false,
     };
-  },
+  }),
 }));
 
 // ---- imports after mocks -------------------------------------------------------------
@@ -58,6 +59,8 @@ const { migrate } = await import("../src/db/migrate.js");
 const { pool, q } = await import("../src/db/client.js");
 const { createApp } = await import("../src/app.js");
 const { processNextJob } = await import("../src/ingest/worker.js");
+const answerModule = await import("../src/chat/answer.js");
+const { config } = await import("../src/config.js");
 
 const app = createApp();
 
@@ -285,5 +288,75 @@ describe("documents, isolation, versioning and deletion", () => {
     for (const table of ["documents", "document_versions", "chunks", "pages", "version_files", "chats", "messages", "sessions"]) {
       expect(await q(`SELECT 1 FROM ${table} WHERE user_id = $1`, [me])).toHaveLength(0);
     }
+  });
+});
+
+describe("small documents and follow-ups (D-018)", () => {
+  let carol: ReturnType<typeof request.agent>;
+  let leaseId: string;
+  let handbookId: string;
+
+  beforeAll(async () => {
+    carol = await signup("carol@example.com");
+    const lease = await carol
+      .post("/api/documents")
+      .attach("file", Buffer.from("# Lease\n\n## Rent\n\nThe monthly rent is 1200 dollars."), "lease.md")
+      .expect(201);
+    const handbook = await carol
+      .post("/api/documents")
+      .attach("file", Buffer.from("# Handbook\n\n## Leave\n\nEmployees receive twenty vacation days."), "handbook.md")
+      .expect(201);
+    leaseId = lease.body.document.id;
+    handbookId = handbook.body.document.id;
+    await drainJobs();
+  });
+
+  const lastAnswerCall = () => vi.mocked(answerModule.answer).mock.lastCall![0];
+
+  it("reads small documents whole, in reading order, after the relevance gate", async () => {
+    const { events: evs } = await askQ(carol, "What is the monthly rent?");
+    const done = evs.find((e) => e.type === "done")!;
+    expect(done.message.payload.status).toBe("answered");
+    expect(done.message.payload.readWhole).toBe(true);
+    const call = lastAnswerCall();
+    expect(call.complete).toBe(true);
+    expect(call.passages.map((p) => p.documentId)).toEqual([leaseId, handbookId]);
+
+    // Unrelated questions still abstain instead of sending everything to the model.
+    const { events: none } = await askQ(carol, "Who painted the ceiling?");
+    expect(none.find((e) => e.type === "done")!.message.payload.status).toBe("not_found");
+  });
+
+  it("uses only the top passages when the documents are larger than the limit", async () => {
+    const before = config.WHOLE_DOC_MAX_TOKENS;
+    config.WHOLE_DOC_MAX_TOKENS = 0;
+    try {
+      const { events: evs } = await askQ(carol, "What is the monthly rent?");
+      expect(evs.find((e) => e.type === "done")!.message.payload.readWhole).toBeUndefined();
+      const call = lastAnswerCall();
+      expect(call.complete).toBe(false);
+      expect(call.passages.map((p) => p.documentId)).toEqual([leaseId]);
+    } finally {
+      config.WHOLE_DOC_MAX_TOKENS = before;
+    }
+  });
+
+  it("tells the rewriter which documents a follow-up searches, and keeps the rewrite", async () => {
+    const chat = await carol.post("/api/chats").expect(201);
+    const url = `/api/chats/${chat.body.chat.id}/messages`;
+    await carol.post(url).send({ content: "What is the monthly rent?", documentIds: [leaseId] }).expect(200);
+
+    const rewrite = vi.mocked(answerModule.standaloneQuestion);
+    rewrite.mockImplementationOnce(async () => "How many vacation days do employees receive in the Handbook?");
+    const res = await carol.post(url).send({ content: "how many days does this give?", documentIds: [handbookId] });
+    const scopeArg = rewrite.mock.lastCall![3];
+    expect(scopeArg).toEqual({ titles: ["handbook"], changed: true });
+    const done = events(res.text).find((e) => e.type === "done")!;
+    expect(done.message.payload.searchedFor).toBe("How many vacation days do employees receive in the Handbook?");
+
+    // Same documents again: not a change; an unchanged question stores no rewrite.
+    const again = await carol.post(url).send({ content: "And the carry-over?", documentIds: [handbookId] });
+    expect(rewrite.mock.lastCall![3]).toEqual({ titles: ["handbook"], changed: false });
+    expect(events(again.text).find((e) => e.type === "done")!.message.payload.searchedFor).toBeUndefined();
   });
 });
