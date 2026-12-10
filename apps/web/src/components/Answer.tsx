@@ -75,11 +75,11 @@ function SourcesList({ citations }: { citations: Citation[] }) {
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="group flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
+          className="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
         >
-          <span className="font-medium text-ink">{summary}</span>
+          <span className="shrink-0 whitespace-nowrap font-medium text-ink">{summary}</span>
           {!open && (
-            <span className="flex flex-wrap gap-1.5">
+            <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {groups.map((g) => (
                 <span
                   key={g.documentId}
@@ -92,7 +92,7 @@ function SourcesList({ citations }: { citations: Citation[] }) {
               ))}
             </span>
           )}
-          <span className="ml-auto inline-flex items-center gap-1 text-xs text-cite">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 self-center text-xs text-cite">
             {open ? "Hide" : "Show"}
             <IconChevronDown className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
           </span>
