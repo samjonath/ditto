@@ -236,8 +236,12 @@ describe("documents, isolation, versioning and deletion", () => {
     expect(done.message.content).not.toContain("1200");
   });
 
-  it("deleting a document removes everything derived from it, including answers (Q6)", async () => {
+  it("deleting a document removes its data but keeps answers, minus every quote from it (Q6, D-010)", async () => {
     const { chatId } = await askQ(alice, "What is the monthly rent?");
+    const before = (await alice.get(`/api/chats/${chatId}`).expect(200)).body;
+    const answerBefore = before.messages.find((m: { role: string }) => m.role === "assistant");
+    expect(answerBefore.payload.citations[0].quote).not.toBe("");
+
     await alice.delete(`/api/documents/${docId}`).expect(204);
 
     expect(await q("SELECT 1 FROM documents WHERE id = $1", [docId])).toHaveLength(0);
@@ -245,12 +249,21 @@ describe("documents, isolation, versioning and deletion", () => {
     expect(await q("SELECT 1 FROM document_versions WHERE document_id = $1", [docId])).toHaveLength(0);
     expect(await q("SELECT 1 FROM version_files f WHERE NOT EXISTS (SELECT 1 FROM document_versions v WHERE v.id = f.version_id)")).toHaveLength(0);
 
+    // The answer the user paid for stays; its citations say the source is gone and carry no document text.
     const chat = (await alice.get(`/api/chats/${chatId}`).expect(200)).body;
     const assistant = chat.messages.find((m: { role: string }) => m.role === "assistant");
-    expect(assistant.payload.status).toBe("redacted");
-    expect(assistant.content).not.toContain("1500");
-    const leftovers = await q("SELECT 1 FROM messages WHERE content LIKE '%1500 dollars%'");
-    expect(leftovers).toHaveLength(0);
+    expect(assistant.payload.status).toBe("answered");
+    expect(assistant.content).toBe(answerBefore.content);
+    for (const c of assistant.payload.citations) {
+      expect(c.deleted).toBe(true);
+      expect(c.quote).toBe("");
+    }
+    expect(await q("SELECT 1 FROM messages WHERE $1 = ANY(document_ids)", [docId])).toHaveLength(0);
+    // No verbatim document text survives in stored citations or closest passages.
+    const copies = await q(
+      `SELECT 1 FROM messages WHERE (coalesce(payload->'citations', '[]') || coalesce(payload->'closest', '[]'))::text LIKE '%1500 dollars%'`,
+    );
+    expect(copies).toHaveLength(0);
   });
 
   it("deleting the account removes all of the user's data", async () => {

@@ -35,7 +35,10 @@ export interface Citation {
   versionId: string;
   documentTitle: string;
   page: number;
+  /** Exact quoted text; emptied if the source document is deleted. */
   quote: string;
+  /** The source document was deleted after this answer was written (D-010). */
+  deleted?: boolean;
 }
 
 export interface AnswerSegment {
@@ -54,6 +57,7 @@ export interface Passage {
   score: number;
 }
 
+/** "redacted" only appears on answers from before D-010 was revised; kept for old rows. */
 export type AssistantStatus = "answered" | "not_found" | "error" | "redacted";
 
 export interface AssistantPayload {

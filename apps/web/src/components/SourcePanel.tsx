@@ -27,13 +27,22 @@ interface Props {
 
 /** Shows a cited passage highlighted on its source page, with a link to the original file. */
 export function SourcePanel({ citation, width, maxWidth, docked, onWidthChange, onClose }: Props) {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [state, setState] = useState<State>(() =>
+    citation.deleted
+      ? {
+          kind: "gone",
+          message:
+            "The document this answer cited has been deleted, along with its pages and the quoted passage. The answer is kept, but its source can no longer be shown.",
+        }
+      : { kind: "loading" },
+  );
   const [resizing, setResizing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const clamp = (w: number) => Math.round(Math.min(maxWidth, Math.max(SOURCE_MIN, w)));
 
   useEffect(() => {
+    if (citation.deleted) return;
     let cancelled = false; // the panel is keyed by citation, so state starts as "loading" for each one
     api
       .page(citation.documentId, citation.versionId, citation.page)
@@ -125,7 +134,14 @@ export function SourcePanel({ citation, width, maxWidth, docked, onWidthChange, 
             <p className="truncate text-[0.95rem] font-semibold text-ink" title={citation.documentTitle}>
               {citation.documentTitle}
             </p>
-            <p className="text-[0.8rem] text-muted">Page {citation.page}</p>
+            <p className="text-[0.8rem] text-muted">
+              Page {citation.page}
+              {citation.deleted && (
+                <span className="ml-2 inline-flex items-center rounded-full bg-danger/10 px-2 py-px text-[0.72rem] font-medium text-danger">
+                  Source deleted
+                </span>
+              )}
+            </p>
           </div>
           {state.kind !== "gone" && (
             <a
@@ -150,12 +166,14 @@ export function SourcePanel({ citation, width, maxWidth, docked, onWidthChange, 
           </button>
         </header>
 
-        <div className="border-b border-rule bg-mist/60 px-5 py-4">
-          <p className="text-xs font-medium text-muted">Quoted in the answer</p>
-          <blockquote className="mt-1.5 whitespace-pre-line border-l-[3px] border-mark pl-3 font-serif text-[1rem] leading-relaxed text-ink">
-            {plainText(citation.quote, { keepLines: true })}
-          </blockquote>
-        </div>
+        {!citation.deleted && (
+          <div className="border-b border-rule bg-mist/60 px-5 py-4">
+            <p className="text-xs font-medium text-muted">Quoted in the answer</p>
+            <blockquote className="mt-1.5 whitespace-pre-line border-l-[3px] border-mark pl-3 font-serif text-[1rem] leading-relaxed text-ink">
+              {plainText(citation.quote, { keepLines: true })}
+            </blockquote>
+          </div>
+        )}
 
         <div ref={body} className="flex-1 overflow-y-auto px-5 py-5">
           {state.kind === "loading" && (
@@ -165,7 +183,16 @@ export function SourcePanel({ citation, width, maxWidth, docked, onWidthChange, 
               ))}
             </div>
           )}
-          {state.kind === "gone" && <p className="text-sm leading-relaxed text-muted">{state.message}</p>}
+          {state.kind === "gone" && (
+            <div
+              className={`rounded-xl border px-4 py-3.5 text-sm leading-relaxed ${
+                citation.deleted ? "border-danger/30 bg-danger/5 text-ink-soft" : "border-rule text-muted"
+              }`}
+            >
+              {citation.deleted && <p className="mb-1 font-medium text-danger">Source deleted</p>}
+              {state.message}
+            </div>
+          )}
           {state.kind === "ok" && marked && (
             <>
               <p className="mb-3 text-xs text-muted">

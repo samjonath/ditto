@@ -18,8 +18,13 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
           <button
             type="button"
             onClick={() => open(c)}
-            title={`${c.documentTitle}, page ${c.page}`}
-            className="mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] bg-cite-soft px-1 font-sans text-[0.68rem] font-semibold leading-none text-cite hover:bg-cite hover:text-white"
+            title={c.deleted ? `Source deleted: ${c.documentTitle}` : `${c.documentTitle}, page ${c.page}`}
+            aria-label={c.deleted ? `Citation ${c.n}, source deleted` : `Citation ${c.n}: ${c.documentTitle}, page ${c.page}`}
+            className={`mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] px-1 font-sans text-[0.68rem] font-semibold leading-none ${
+              c.deleted
+                ? "bg-danger/10 text-danger line-through decoration-1 hover:bg-danger hover:text-white"
+                : "bg-cite-soft text-cite hover:bg-cite hover:text-white"
+            }`}
           >
             {children}
           </button>
@@ -38,14 +43,21 @@ function SourcesList({ citations }: { citations: Citation[] }) {
     <ol className="mt-4 space-y-1 border-t border-rule pt-3 text-sm">
       {citations.map((c) => (
         <li key={c.n} className="flex gap-2">
-          <span className="w-5 shrink-0 text-right font-semibold text-cite">{c.n}</span>
+          <span className={`w-5 shrink-0 text-right font-semibold ${c.deleted ? "text-danger" : "text-cite"}`}>{c.n}</span>
           <button
             type="button"
             onClick={() => openSource(c)}
             className="min-w-0 text-left text-ink-soft hover:text-ink"
           >
-            <span className="font-medium">{c.documentTitle}</span>, page {c.page}
-            <span className="block truncate text-muted">&ldquo;{plainText(c.quote)}&rdquo;</span>
+            <span className={`font-medium ${c.deleted ? "line-through decoration-danger/50" : ""}`}>{c.documentTitle}</span>
+            , page {c.page}
+            {c.deleted ? (
+              <span className="ml-2 inline-flex items-center rounded-full bg-danger/10 px-2 py-px text-[0.72rem] font-medium text-danger">
+                Source deleted
+              </span>
+            ) : (
+              <span className="block truncate text-muted">&ldquo;{plainText(c.quote)}&rdquo;</span>
+            )}
           </button>
         </li>
       ))}

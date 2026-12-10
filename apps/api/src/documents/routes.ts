@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DocumentDTO, VersionDTO } from "@app/shared";
+import type { AssistantPayload, DocumentDTO, VersionDTO } from "@app/shared";
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -219,8 +219,10 @@ documentsRouter.get("/:id/versions/:versionId/pages/:page", async (req, res) => 
 });
 
 /**
- * Hard delete (Q6, D-010): the document, every version, file, page, chunk and embedding
- * (by cascade), plus redaction of chat answers derived from it - in one transaction.
+ * Hard delete (Q6, D-010): the document, every version, file, page, chunk and embedding (by cascade),
+ * in one transaction. Chat answers that cited it are kept (the user paid for them), but every verbatim
+ * copy of the document's text inside them is removed: citation quotes are emptied and marked deleted,
+ * and "closest passages" from it are dropped.
  */
 documentsRouter.delete("/:id", async (req, res) => {
   const userId = uid(req);
@@ -228,16 +230,30 @@ documentsRouter.delete("/:id", async (req, res) => {
   const deleted = await tx(async (c) => {
     const doc = await c.query("SELECT id FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE", [id, userId]);
     if (doc.rowCount === 0) return false;
-    await c.query(
-      `UPDATE messages
-       SET content = '[Removed: a source document of this answer was deleted.]',
-           payload = '{"status":"redacted"}'::jsonb, redacted = true, document_ids = '{}'
-       WHERE user_id = $1 AND $2 = ANY(document_ids)`,
+    const msgs = await c.query<{ id: string; payload: AssistantPayload }>(
+      "SELECT id, payload FROM messages WHERE user_id = $1 AND $2 = ANY(document_ids) FOR UPDATE",
       [userId, id],
     );
+    for (const m of msgs.rows) {
+      await c.query(
+        "UPDATE messages SET payload = $3, document_ids = array_remove(document_ids, $2::uuid) WHERE id = $1 AND user_id = $4",
+        [m.id, id, detachDocument(m.payload, id), userId],
+      );
+    }
     await c.query("DELETE FROM documents WHERE id = $1 AND user_id = $2", [id, userId]);
     return true;
   });
   if (!deleted) throw notFound("Document not found.");
   res.status(204).end();
 });
+
+/** Removes a deleted document's text from an answer's payload, keeping the answer itself. */
+export function detachDocument(payload: AssistantPayload, documentId: string): AssistantPayload {
+  return {
+    ...payload,
+    ...(payload.citations && {
+      citations: payload.citations.map((c) => (c.documentId === documentId ? { ...c, quote: "", deleted: true } : c)),
+    }),
+    ...(payload.closest && { closest: payload.closest.filter((p) => p.documentId !== documentId) }),
+  };
+}
