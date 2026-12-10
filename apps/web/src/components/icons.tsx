@@ -40,3 +40,6 @@ export const IconPanelRight = ({ open, ...p }: P & { open: boolean }) => (
   <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d={open ? "M15 4v16M8.5 10l2 2-2 2" : "M15 4v16M10.5 10l-2 2 2 2"} /></Svg>
 );
 export const IconUser = (p: P) => <Svg {...p}><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-3.5 4-5 7-5s6 1.5 7 5" /></Svg>;
+export const IconTrash = (p: P) => (
+  <Svg {...p}><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" /></Svg>
+);

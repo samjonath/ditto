@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, formatBytes } from "@/lib/api";
-import { IconFile, IconPanelLeft, IconPlus, IconUpload, IconUser, IconX } from "./icons";
+import { IconFile, IconPanelLeft, IconPlus, IconTrash, IconUpload, IconUser, IconX } from "./icons";
 import { Logo, LogoMark } from "./Logo";
 import { ProgressBar, StatusLine } from "./StatusLine";
 import { isProcessing, useWorkspace, type UploadItem } from "./Workspace";
@@ -19,11 +19,19 @@ interface Props {
 }
 
 export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
-  const { user, documents, chats, uploads, uploadFiles, dismissUpload } = useWorkspace();
+  const { user, documents, chats, uploads, uploadFiles, dismissUpload, refreshChats } = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [confirmChat, setConfirmChat] = useState<string | null>(null);
+
+  async function deleteChat(id: string) {
+    await api.deleteChat(id).catch(() => {});
+    setConfirmChat(null);
+    await refreshChats();
+    if (pathname === `/chat/${id}`) router.push("/");
+  }
   const processing = documents.some(isProcessing) || uploads.some((u) => u.state !== "error");
 
   const pick = () => fileInput.current?.click();
@@ -191,16 +199,30 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
               <ul className="mt-1.5 space-y-0.5">
                 {chats.map((c) => {
                   const href = `/chat/${c.id}`;
+                  const arming = confirmChat === c.id;
                   return (
-                    <li key={c.id}>
+                    <li key={c.id} className="group relative" onMouseLeave={() => arming && setConfirmChat(null)}>
                       <Link
                         href={href}
-                        className={`block truncate rounded-lg px-3 py-1.5 text-sm ${
+                        className={`block truncate rounded-lg py-1.5 pl-3 pr-9 text-sm ${
                           pathname === href ? "bg-mist text-ink" : "text-ink-soft hover:bg-mist/70"
                         }`}
                       >
                         {c.title}
                       </Link>
+                      <button
+                        onClick={() => (arming ? void deleteChat(c.id) : setConfirmChat(c.id))}
+                        onBlur={() => arming && setConfirmChat(null)}
+                        aria-label={arming ? `Confirm: delete conversation "${c.title}"` : `Delete conversation "${c.title}"`}
+                        title={arming ? "Click again to delete" : "Delete conversation"}
+                        className={`absolute right-1 top-1/2 -translate-y-1/2 rounded-md text-xs font-medium ${
+                          arming
+                            ? "bg-danger px-2 py-1 text-white"
+                            : "grid size-7 place-items-center text-muted opacity-0 hover:bg-paper hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                        }`}
+                      >
+                        {arming ? "Delete" : <IconTrash className="size-3.5" />}
+                      </button>
                     </li>
                   );
                 })}
