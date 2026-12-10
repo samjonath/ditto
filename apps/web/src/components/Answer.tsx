@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { withCitationLinks } from "@/lib/citations";
 import { docColors } from "@/lib/docColor";
 import { plainText } from "@/lib/plain";
+import { FadeRow } from "./FadeRow";
 import { IconChevronDown } from "./icons";
 import { useWorkspace } from "./Workspace";
 
@@ -79,18 +80,18 @@ function SourcesList({ citations }: { citations: Citation[] }) {
         >
           <span className="shrink-0 whitespace-nowrap font-medium text-ink">{summary}</span>
           {!open && (
-            <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            <FadeRow className="flex-1 gap-1.5">
               {groups.map((g) => (
                 <span
                   key={g.documentId}
-                  className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-ink-soft"
+                  className="inline-flex max-w-[220px] shrink-0 items-center gap-1.5 rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-ink-soft"
                 >
                   <span className="size-2 shrink-0 rounded-full" style={{ background: colorOf(g.documentId) }} />
                   <span className={`truncate ${g.deleted ? "line-through" : ""}`}>{g.title}</span>
                   <span className="tabular-nums text-muted">{g.items.length}</span>
                 </span>
               ))}
-            </span>
+            </FadeRow>
           )}
           <span className="ml-auto inline-flex shrink-0 items-center gap-1 self-center text-xs text-cite">
             {open ? "Hide" : "Show"}
