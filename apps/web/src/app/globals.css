@@ -1,21 +1,23 @@
 @import "tailwindcss";
 
 @theme {
-  --color-mist: #eef1f4;
-  --color-paper: #ffffff;
-  --color-ink: #1b2430;
-  --color-ink-soft: #3a4656;
-  --color-muted: #5b6775;
-  --color-rule: #d5dbe2;
-  --color-cite: #2456a6;
-  --color-cite-soft: #e3ebf7;
-  --color-mark: #f5dc5a;
-  --color-warn: #8a5a00;
+  /* Spruce palette */
+  --color-mist: #eef2ef;
+  --color-paper: #fbfcfa;
+  --color-ink: #142b25;
+  --color-ink-soft: #2f4640;
+  --color-muted: #53655f;
+  --color-rule: #d3ddd8;
+  --color-cite: #1c6b58;
+  --color-cite-strong: #14513f;
+  --color-cite-soft: #ddede7;
+  --color-mark: #ffd27a;
+  --color-warn: #7a5000;
   --color-warn-soft: #fbf1db;
   --color-danger: #a32020;
 
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
 }
 
 html,
@@ -37,8 +39,8 @@ body {
 /* Reading text: answers and source passages */
 .prose-answer {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  line-height: 1.7;
+  font-size: 1.09rem;
+  line-height: 1.68;
 }
 .prose-answer p {
   margin: 0 0 0.85em;

@@ -52,12 +52,29 @@ export const api = {
 
   documents: () => request<{ documents: DocumentDTO[] }>("/documents"),
   document: (id: string) => request<{ document: DocumentDTO }>(`/documents/${id}`),
-  upload: (file: File, documentId?: string) => {
-    const form = new FormData();
-    form.append("file", file);
-    if (documentId) form.append("documentId", documentId);
-    return request<{ document: DocumentDTO }>("/documents", { method: "POST", body: form });
-  },
+  /** Uploads with real progress (fetch can't report upload progress, XHR can). */
+  upload: (file: File, documentId?: string, onProgress?: (loaded: number, total: number) => void) =>
+    new Promise<{ document: DocumentDTO }>((resolve, reject) => {
+      const form = new FormData();
+      form.append("file", file);
+      if (documentId) form.append("documentId", documentId);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/documents");
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded, e.total);
+      xhr.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          /* non-JSON error page */
+        }
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(body as { document: DocumentDTO });
+        const err = (body as ApiErrorBody | null)?.error;
+        reject(new ApiError(xhr.status, err?.code ?? "http_error", err?.message ?? `Upload failed (${xhr.status}).`));
+      };
+      xhr.onerror = () => reject(new ApiError(0, "network", "Upload failed. Check your connection and try again."));
+      xhr.send(form);
+    }),
   renameDocument: (id: string, title: string) =>
     request<{ document: DocumentDTO }>(`/documents/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),

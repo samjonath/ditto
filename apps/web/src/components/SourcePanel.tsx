@@ -6,21 +6,35 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ApiError, api } from "@/lib/api";
 import { markQuote, remarkEvidence } from "@/lib/highlight";
+import { plainText } from "@/lib/plain";
+import { IconExternal, IconPanelRight } from "./icons";
+import { SOURCE_DEFAULT, SOURCE_MIN } from "@/lib/layout";
 
 type State =
   | { kind: "loading" }
   | { kind: "ok"; markdown: string }
   | { kind: "gone"; message: string };
 
+interface Props {
+  citation: Citation;
+  width: number;
+  maxWidth: number;
+  /** Docked beside the chat (wide screens) or floating over it. */
+  docked: boolean;
+  onWidthChange: (w: number) => void;
+  onClose: () => void;
+}
+
 /** Shows a cited passage highlighted on its source page, with a link to the original file. */
-export function SourcePanel({ citation, onClose }: { citation: Citation; onClose: () => void }) {
+export function SourcePanel({ citation, width, maxWidth, docked, onWidthChange, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [resizing, setResizing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const clamp = (w: number) => Math.round(Math.min(maxWidth, Math.max(SOURCE_MIN, w)));
 
   useEffect(() => {
-    let cancelled = false;
-    setState({ kind: "loading" });
+    let cancelled = false; // the panel is keyed by citation, so state starts as "loading" for each one
     api
       .page(citation.documentId, citation.versionId, citation.page)
       .then((r) => !cancelled && setState({ kind: "ok", markdown: r.markdown }))
@@ -55,38 +69,102 @@ export function SourcePanel({ citation, onClose }: { citation: Citation; onClose
     if (marked?.found) body.current?.querySelector("mark.evidence")?.scrollIntoView({ block: "center" });
   }, [marked]);
 
+  function startResize(e: React.PointerEvent) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    setResizing(true);
+    const move = (ev: PointerEvent) => onWidthChange(clamp(startW + (startX - ev.clientX)));
+    const up = () => {
+      setResizing(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-ink/20 xl:hidden" onClick={onClose} aria-hidden />
+      {!docked && <div className="fixed inset-0 z-40 bg-ink/20" onClick={onClose} aria-hidden />}
       <aside
-        className="panel-enter fixed inset-y-0 right-0 z-50 flex w-full max-w-[480px] flex-col border-l border-rule bg-paper shadow-[-8px_0_24px_-12px_rgba(27,36,48,0.25)] xl:static xl:z-auto xl:shadow-none"
+        style={{ width }}
+        className={`panel-enter flex max-w-full shrink-0 flex-col border-l border-rule bg-paper ${
+          docked ? "relative" : "fixed inset-y-0 right-0 z-50 shadow-[-8px_0_24px_-12px_rgba(20,43,37,0.3)]"
+        } ${resizing ? "select-none" : ""}`}
         aria-label="Source"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-rule px-5 py-4">
-          <div className="min-w-0">
-            <p className="truncate font-medium text-ink" title={citation.documentTitle}>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize source panel"
+          aria-valuemin={SOURCE_MIN}
+          aria-valuemax={maxWidth}
+          aria-valuenow={width}
+          tabIndex={0}
+          title="Drag to resize. Double-click to reset."
+          onPointerDown={startResize}
+          onDoubleClick={() => onWidthChange(clamp(SOURCE_DEFAULT))}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") onWidthChange(clamp(width + 32));
+            else if (e.key === "ArrowRight") onWidthChange(clamp(width - 32));
+            else return;
+            e.preventDefault();
+          }}
+          className="group absolute inset-y-0 -left-1.5 z-10 flex w-3 cursor-col-resize items-center justify-center"
+        >
+          <span
+            className={`h-10 w-1 rounded-full transition-colors ${
+              resizing ? "bg-cite" : "bg-rule group-hover:bg-cite/60 group-focus-visible:bg-cite"
+            }`}
+          />
+        </div>
+
+        <header className="flex items-center gap-2 border-b border-rule py-2.5 pl-5 pr-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[0.95rem] font-semibold text-ink" title={citation.documentTitle}>
               {citation.documentTitle}
             </p>
-            <p className="text-sm text-muted">Page {citation.page}</p>
+            <p className="text-[0.8rem] text-muted">Page {citation.page}</p>
           </div>
+          {state.kind !== "gone" && (
+            <a
+              href={api.fileUrl(citation.documentId, citation.versionId, citation.page)}
+              target="_blank"
+              rel="noopener"
+              aria-label={`Open the original file at page ${citation.page}`}
+              title="Open the original file"
+              className="grid size-9 place-items-center rounded-lg border border-rule text-ink-soft hover:border-cite hover:text-ink"
+            >
+              <IconExternal />
+            </a>
+          )}
           <button
             ref={closeBtn}
             onClick={onClose}
-            className="shrink-0 rounded-md border border-rule px-2.5 py-1 text-sm text-ink-soft hover:bg-mist"
+            aria-label="Hide source panel"
+            title="Hide (Esc)"
+            className="grid size-9 place-items-center rounded-lg border border-rule text-ink-soft hover:border-cite hover:text-ink"
           >
-            Close
+            <IconPanelRight open />
           </button>
         </header>
 
         <div className="border-b border-rule bg-mist/60 px-5 py-4">
           <p className="text-xs font-medium text-muted">Quoted in the answer</p>
-          <blockquote className="mt-1.5 border-l-2 border-mark pl-3 font-serif text-[0.98rem] leading-relaxed text-ink">
-            {citation.quote}
+          <blockquote className="mt-1.5 whitespace-pre-line border-l-[3px] border-mark pl-3 font-serif text-[1rem] leading-relaxed text-ink">
+            {plainText(citation.quote, { keepLines: true })}
           </blockquote>
         </div>
 
         <div ref={body} className="flex-1 overflow-y-auto px-5 py-5">
-          {state.kind === "loading" && <p className="text-sm text-muted">Loading page {citation.page}…</p>}
+          {state.kind === "loading" && (
+            <div className="space-y-2.5" aria-label={`Loading page ${citation.page}`}>
+              {[92, 100, 78, 96, 64].map((w, i) => (
+                <div key={i} className="h-3 animate-pulse rounded bg-mist" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          )}
           {state.kind === "gone" && <p className="text-sm leading-relaxed text-muted">{state.message}</p>}
           {state.kind === "ok" && marked && (
             <>
@@ -95,25 +173,12 @@ export function SourcePanel({ citation, onClose }: { citation: Citation; onClose
                   ? `Page ${citation.page} as read from the file, with the quoted passage highlighted.`
                   : `Page ${citation.page} as read from the file. The exact passage couldn't be located on this page; compare with the original.`}
               </p>
-              <div className="prose-answer text-[0.95rem]">
+              <div className="prose-answer text-[0.97rem]">
                 <ReactMarkdown remarkPlugins={[remarkGfm, remarkEvidence]}>{marked.markdown}</ReactMarkdown>
               </div>
             </>
           )}
         </div>
-
-        {state.kind !== "gone" && (
-          <footer className="border-t border-rule px-5 py-3">
-            <a
-              href={api.fileUrl(citation.documentId, citation.versionId, citation.page)}
-              target="_blank"
-              rel="noopener"
-              className="text-sm text-cite underline underline-offset-2"
-            >
-              Open the original file at page {citation.page}
-            </a>
-          </footer>
-        )}
       </aside>
     </>
   );

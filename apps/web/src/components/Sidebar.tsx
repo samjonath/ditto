@@ -1,51 +1,32 @@
 "use client";
 
-import type { DocumentDTO } from "@app/shared";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ApiError, api } from "@/lib/api";
-import { StatusLine } from "./StatusLine";
-import { isProcessing, useWorkspace } from "./Workspace";
+import { api, formatBytes } from "@/lib/api";
+import { IconFile, IconPanelLeft, IconPlus, IconUpload, IconUser, IconX } from "./icons";
+import { Logo, LogoMark } from "./Logo";
+import { ProgressBar, StatusLine } from "./StatusLine";
+import { isProcessing, useWorkspace, type UploadItem } from "./Workspace";
 
-export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user, documents, chats, refreshDocuments } = useWorkspace();
+const ACCEPT = ".pdf,.txt,.md,application/pdf,text/plain,text/markdown";
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}
+
+export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
+  const { user, documents, chats, uploads, uploadFiles, dismissUpload } = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const processing = documents.some(isProcessing) || uploads.some((u) => u.state !== "error");
 
-  async function uploadFiles(files: FileList | File[]) {
-    setUploadError(null);
-    setUploading(true);
-    try {
-      let last: DocumentDTO | undefined;
-      for (const file of Array.from(files)) {
-        const match = documents.find(
-          (d) => d.current?.filename === file.name || d.pending?.filename === file.name,
-        );
-        if (
-          match &&
-          window.confirm(
-            `"${file.name}" looks like a new version of "${match.title}".\n\nOK: replace it (answers will only use the new version).\nCancel: add it as a separate document.`,
-          )
-        ) {
-          last = (await api.upload(file, match.id)).document;
-        } else {
-          last = (await api.upload(file)).document;
-        }
-      }
-      await refreshDocuments();
-      if (last) router.push(`/documents/${last.id}`);
-    } catch (err) {
-      setUploadError(err instanceof ApiError ? err.message : "Upload failed. Check your connection and try again.");
-    } finally {
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
+  const pick = () => fileInput.current?.click();
 
   async function signOut() {
     await api.logout().catch(() => {});
@@ -55,130 +36,238 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-ink/30 lg:hidden" onClick={onClose} aria-hidden />}
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void uploadFiles(Array.from(e.target.files));
+          e.target.value = "";
+        }}
+      />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[300px] shrink-0 border-r border-rule bg-paper flex flex-col transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] shrink-0 flex-col border-r border-rule bg-paper transition-[transform,width] duration-200 lg:relative lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
-        }`}
+        } ${collapsed ? "lg:w-16" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          if (e.dataTransfer.files.length) void uploadFiles(e.dataTransfer.files);
+          if (e.dataTransfer.files.length) void uploadFiles(Array.from(e.dataTransfer.files));
         }}
       >
-        <div className="px-5 pt-5 pb-4">
-          <Link href="/" className="font-serif text-[1.6rem] leading-none text-ink">
-            Docket
-          </Link>
-        </div>
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-cite bg-cite-soft/90 text-center text-sm font-medium text-cite">
+            <span className="flex flex-col items-center gap-2 px-4">
+              <IconUpload className="size-6" />
+              Drop to upload
+            </span>
+          </div>
+        )}
 
-        <div className="px-4">
+        {/* Collapsed rail (desktop only) */}
+        <div className={collapsed ? "hidden h-full flex-col items-center gap-2 py-3 lg:flex" : "hidden"}>
+          <Link href="/" aria-label="Docket home" className="grid size-10 place-items-center rounded-lg text-ink">
+            <LogoMark size={26} />
+          </Link>
+          <RailButton label="Expand sidebar" onClick={onToggleCollapse}>
+            <IconPanelLeft open={false} className="size-[18px]" />
+          </RailButton>
+          <div className="my-1 h-px w-8 bg-rule" />
           <Link
             href="/"
-            className="block w-full rounded-md bg-ink px-3 py-2 text-center text-sm font-medium text-paper hover:bg-ink-soft"
+            aria-label="New question"
+            title="New question"
+            className="grid size-10 place-items-center rounded-lg bg-cite text-white hover:bg-cite-strong"
           >
-            Ask a new question
+            <IconPlus className="size-[18px]" />
+          </Link>
+          <RailButton label="Upload documents" onClick={pick}>
+            <IconUpload className="size-[18px]" />
+          </RailButton>
+          {processing && (
+            <span className="mt-1 size-2 animate-pulse rounded-full bg-cite" title="Processing documents" />
+          )}
+          <Link
+            href="/account"
+            aria-label="Account"
+            title={user.email}
+            className="mt-auto grid size-10 place-items-center rounded-lg text-muted hover:bg-mist hover:text-ink"
+          >
+            <IconUser className="size-[18px]" />
           </Link>
         </div>
 
-        <nav className="mt-5 flex-1 min-h-0 overflow-y-auto px-2 pb-4" aria-label="Documents and chats">
-          <div className="flex items-center justify-between px-3">
-            <h2 className="text-sm font-semibold text-ink-soft">Documents</h2>
+        {/* Full sidebar */}
+        <div className={`h-full min-h-0 flex-col ${collapsed ? "flex lg:hidden" : "flex"}`}>
+          <div className="flex items-center gap-2 px-4 pt-3.5 pb-1">
+            <Link href="/" aria-label="Docket home" className="rounded-md py-1">
+              <Logo />
+            </Link>
             <button
-              onClick={() => fileInput.current?.click()}
-              disabled={uploading}
-              className="text-sm text-cite hover:underline disabled:opacity-60"
+              onClick={onToggleCollapse}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="ml-auto hidden size-9 place-items-center rounded-lg text-muted hover:bg-mist hover:text-ink lg:grid"
             >
-              {uploading ? "Uploading…" : "Upload"}
+              <IconPanelLeft open className="size-[18px]" />
             </button>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
-              className="hidden"
-              onChange={(e) => e.target.files && void uploadFiles(e.target.files)}
-            />
+            <button
+              onClick={onClose}
+              aria-label="Close menu"
+              className="ml-auto grid size-9 place-items-center rounded-lg text-muted hover:bg-mist lg:hidden"
+            >
+              <IconX className="size-[18px]" />
+            </button>
           </div>
-          {uploadError && (
-            <p role="alert" className="mx-3 mt-2 text-xs text-danger">
-              {uploadError}
-            </p>
-          )}
 
-          <div
-            className={`mx-2 mt-2 rounded-md ${dragging ? "outline-2 outline-dashed outline-cite bg-cite-soft" : ""}`}
-          >
-            {documents.length === 0 ? (
-              <p className="px-3 py-3 text-sm leading-relaxed text-muted">
-                Upload PDFs, .txt or .md files, or drop them here. Up to 20 MB each.
-              </p>
+          <div className="px-3 pt-3">
+            <Link
+              href="/"
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-cite text-sm font-medium text-white hover:bg-cite-strong"
+            >
+              <IconPlus />
+              New question
+            </Link>
+          </div>
+
+          <nav className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4" aria-label="Documents and questions">
+            <div className="flex items-center justify-between pl-3 pr-1">
+              <h2 className="text-[0.8rem] font-semibold text-ink-soft">Documents</h2>
+              <button
+                onClick={pick}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-cite/70 bg-cite-soft px-2.5 text-[0.8rem] font-medium text-cite hover:border-cite hover:bg-cite hover:text-white"
+              >
+                <IconUpload className="size-3.5" />
+                Upload
+              </button>
+            </div>
+
+            <ul className="mt-2 space-y-0.5">
+              {uploads.map((u) => (
+                <UploadRow key={u.key} item={u} onDismiss={() => dismissUpload(u.key)} />
+              ))}
+              {documents.map((d) => {
+                const href = `/documents/${d.id}`;
+                const active = pathname === href;
+                return (
+                  <li key={d.id}>
+                    <Link
+                      href={href}
+                      className={`flex gap-2.5 rounded-lg px-2.5 py-2 ${active ? "bg-mist" : "hover:bg-mist/70"}`}
+                    >
+                      <IconFile className="mt-0.5 size-4 text-muted" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-ink">{d.title}</span>
+                        <StatusLine doc={d} compact />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            {documents.length === 0 && uploads.length === 0 && (
+              <button
+                onClick={pick}
+                className="mx-1 mt-1 block w-[calc(100%-0.5rem)] rounded-lg border border-dashed border-rule px-3 py-4 text-left text-sm leading-relaxed text-muted hover:border-cite hover:text-ink-soft"
+              >
+                <span className="font-medium text-ink-soft">Add your first document.</span> PDF, .txt or .md, up to
+                20 MB. You can also drop files here.
+              </button>
+            )}
+
+            <h2 className="mt-6 pl-3 text-[0.8rem] font-semibold text-ink-soft">Questions</h2>
+            {chats.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted">Your conversations will appear here.</p>
             ) : (
-              <ul className="space-y-0.5">
-                {documents.map((d) => {
-                  const href = `/documents/${d.id}`;
-                  const active = pathname === href;
+              <ul className="mt-1.5 space-y-0.5">
+                {chats.map((c) => {
+                  const href = `/chat/${c.id}`;
                   return (
-                    <li key={d.id}>
+                    <li key={c.id}>
                       <Link
                         href={href}
-                        className={`block rounded-md px-3 py-2 ${active ? "bg-mist" : "hover:bg-mist/70"}`}
+                        className={`block truncate rounded-lg px-3 py-1.5 text-sm ${
+                          pathname === href ? "bg-mist text-ink" : "text-ink-soft hover:bg-mist/70"
+                        }`}
                       >
-                        <span className="block truncate text-sm text-ink">{d.title}</span>
-                        <StatusLine doc={d} compact />
+                        {c.title}
                       </Link>
                     </li>
                   );
                 })}
               </ul>
             )}
-          </div>
+          </nav>
 
-          <h2 className="mt-6 px-3 text-sm font-semibold text-ink-soft">Questions</h2>
-          {chats.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted">Your conversations will appear here.</p>
-          ) : (
-            <ul className="mt-1 space-y-0.5">
-              {chats.map((c) => {
-                const href = `/chat/${c.id}`;
-                return (
-                  <li key={c.id}>
-                    <Link
-                      href={href}
-                      className={`block truncate rounded-md px-3 py-1.5 text-sm ${
-                        pathname === href ? "bg-mist text-ink" : "text-ink-soft hover:bg-mist/70"
-                      }`}
-                    >
-                      {c.title}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </nav>
-
-        <div className="border-t border-rule px-5 py-3 text-sm">
-          <p className="truncate text-ink-soft" title={user.email}>
-            {user.email}
-          </p>
-          <div className="mt-1 flex gap-4">
-            <button onClick={signOut} className="text-muted hover:text-ink">
-              Sign out
-            </button>
-            <Link href="/account" className="text-muted hover:text-ink">
-              Account
-            </Link>
+          <div className="border-t border-rule px-4 py-3 text-sm">
+            <p className="truncate text-ink-soft" title={user.email}>
+              {user.email}
+            </p>
+            <div className="mt-1 flex gap-4">
+              <Link href="/account" className="text-muted hover:text-ink">
+                Account
+              </Link>
+              <button onClick={signOut} className="text-muted hover:text-ink">
+                Sign out
+              </button>
+            </div>
           </div>
-          {documents.some(isProcessing) && (
-            <p className="mt-2 text-xs text-muted">Processing documents. You can keep working.</p>
-          )}
         </div>
       </aside>
     </>
+  );
+}
+
+function RailButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="grid size-10 place-items-center rounded-lg text-ink-soft hover:bg-mist hover:text-ink"
+    >
+      {children}
+    </button>
+  );
+}
+
+function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => void }) {
+  const pct = item.total ? (item.loaded / item.total) * 100 : 0;
+  return (
+    <li className="flex gap-2.5 rounded-lg px-2.5 py-2" aria-live="polite">
+      <IconUpload className={`mt-0.5 size-4 ${item.state === "error" ? "text-danger" : "text-cite"}`} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-ink">{item.name}</span>
+        {item.state === "error" ? (
+          <span className="mt-0.5 flex items-start justify-between gap-2 text-xs text-danger">
+            <span>{item.error}</span>
+            <button onClick={onDismiss} className="shrink-0 underline underline-offset-2">
+              Dismiss
+            </button>
+          </span>
+        ) : (
+          <span className="mt-1.5 block">
+            <ProgressBar value={item.state === "saving" ? 100 : pct} />
+            <span className="mt-1 flex justify-between gap-2 text-xs text-muted">
+              <span>
+                {item.state === "saving"
+                  ? "Uploaded, checking the file"
+                  : `Uploading, ${formatBytes(item.loaded)} of ${formatBytes(item.total)}`}
+              </span>
+              {item.state === "uploading" && <span className="tabular-nums">{Math.round(pct)}%</span>}
+            </span>
+          </span>
+        )}
+      </span>
+    </li>
   );
 }

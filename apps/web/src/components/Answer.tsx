@@ -5,6 +5,7 @@ import { useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { withCitationLinks } from "@/lib/citations";
+import { plainText } from "@/lib/plain";
 import { useWorkspace } from "./Workspace";
 
 function citationComponents(citations: Citation[], open: (c: Citation) => void): Components {
@@ -18,7 +19,7 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void):
             type="button"
             onClick={() => open(c)}
             title={`${c.documentTitle}, page ${c.page}`}
-            className="mx-[1px] inline-flex h-[1.15rem] min-w-[1.15rem] -translate-y-[0.35em] items-center justify-center rounded-[3px] bg-cite-soft px-1 font-sans text-[0.68rem] font-semibold leading-none text-cite hover:bg-cite hover:text-paper"
+            className="mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] bg-cite-soft px-1 font-sans text-[0.68rem] font-semibold leading-none text-cite hover:bg-cite hover:text-white"
           >
             {children}
           </button>
@@ -44,7 +45,7 @@ function SourcesList({ citations }: { citations: Citation[] }) {
             className="min-w-0 text-left text-ink-soft hover:text-ink"
           >
             <span className="font-medium">{c.documentTitle}</span>, page {c.page}
-            <span className="block truncate text-muted">&ldquo;{c.quote}&rdquo;</span>
+            <span className="block truncate text-muted">&ldquo;{plainText(c.quote)}&rdquo;</span>
           </button>
         </li>
       ))}
@@ -69,7 +70,7 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
       {open && (
         <ul className="mt-3 space-y-3">
           {passages.map((p, i) => (
-            <li key={i} className="rounded-md border border-rule bg-paper p-3">
+            <li key={i} className="rounded-lg border border-rule bg-paper p-3">
               <button
                 type="button"
                 className="text-left text-sm font-medium text-ink hover:underline"
@@ -86,7 +87,7 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
               >
                 {p.documentTitle}, {p.pageEnd > p.pageStart ? `pages ${p.pageStart}–${p.pageEnd}` : `page ${p.pageStart}`}
               </button>
-              <p className="mt-1 line-clamp-4 font-serif text-[0.92rem] leading-relaxed text-ink-soft">{p.text}</p>
+              <p className="mt-1 line-clamp-4 font-serif text-[0.95rem] leading-relaxed text-ink-soft">{plainText(p.text)}</p>
             </li>
           ))}
         </ul>

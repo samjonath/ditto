@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, formatBytes } from "@/lib/api";
+import { IconChat, IconExternal, IconUpload } from "./icons";
 import { StatusLine } from "./StatusLine";
 import { useWorkspace } from "./Workspace";
 
@@ -12,26 +13,23 @@ const askHref = (docId: string, q?: string) =>
   `/?doc=${docId}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
 
 export function DocumentView({ id }: { id: string }) {
-  const { documents, refreshDocuments } = useWorkspace();
+  const { documents, refreshDocuments, uploadFiles, uploads } = useWorkspace();
   const router = useRouter();
   const fromList = documents.find((d) => d.id === id);
-  const [doc, setDoc] = useState<DocumentDTO | null | undefined>(fromList);
+  const [fetched, setFetched] = useState<DocumentDTO | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-
-  // The workspace list is polled while processing; keep this view in sync with it.
-  useEffect(() => {
-    if (fromList) setDoc(fromList);
-  }, [fromList]);
+  // The workspace list is polled while processing, so prefer it; fetch only if it isn't there.
+  const doc = fromList ?? fetched;
 
   useEffect(() => {
     if (fromList) return;
     api
       .document(id)
-      .then((r) => setDoc(r.document))
-      .catch((err) => err instanceof ApiError && err.status === 404 && setDoc(null));
+      .then((r) => setFetched(r.document))
+      .catch((err) => err instanceof ApiError && err.status === 404 && setFetched(null));
   }, [id, fromList]);
 
   if (doc === undefined) return <p className="p-8 text-sm text-muted">Loading…</p>;
@@ -47,17 +45,9 @@ export function DocumentView({ id }: { id: string }) {
   }
 
   async function uploadVersion(file: File) {
-    setBusy(true);
     setError(null);
-    try {
-      await api.upload(file, id);
-      await refreshDocuments();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Upload failed. Try again.");
-    } finally {
-      setBusy(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
+    await uploadFiles([file], id); // progress and errors show in the sidebar's upload list
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   async function remove() {
@@ -74,11 +64,12 @@ export function DocumentView({ id }: { id: string }) {
   }
 
   const cur = doc.current;
+  const uploading = uploads.some((u) => u.state !== "error");
 
   return (
     <div className="h-full overflow-y-auto">
       <article className="mx-auto max-w-[720px] px-5 py-10">
-        <h1 className="font-serif text-[1.9rem] leading-tight text-ink break-words">{doc.title}</h1>
+        <h1 className="font-serif text-[2rem] leading-tight tracking-[-0.01em] text-ink break-words">{doc.title}</h1>
         <div className="mt-2">
           <StatusLine doc={doc} />
         </div>
@@ -109,7 +100,7 @@ export function DocumentView({ id }: { id: string }) {
                     <li key={q}>
                       <Link
                         href={askHref(doc.id, q)}
-                        className="block rounded-md border border-rule bg-paper px-4 py-2.5 text-[0.95rem] text-ink hover:border-cite"
+                        className="block rounded-xl border border-rule bg-paper px-4 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-cite hover:bg-cite-soft/40"
                       >
                         {q}
                       </Link>
@@ -122,16 +113,18 @@ export function DocumentView({ id }: { id: string }) {
             <section className="mt-8 flex flex-wrap gap-3">
               <Link
                 href={askHref(doc.id)}
-                className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink-soft"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong"
               >
+                <IconChat />
                 Ask about this document
               </Link>
               <a
                 href={api.fileUrl(doc.id, cur.id)}
                 target="_blank"
                 rel="noopener"
-                className="rounded-md border border-rule bg-paper px-4 py-2 text-sm text-ink hover:border-cite"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-rule bg-paper px-4 text-sm text-ink hover:border-cite"
               >
+                <IconExternal />
                 Open original
               </a>
             </section>
@@ -166,10 +159,11 @@ export function DocumentView({ id }: { id: string }) {
           />
           <button
             onClick={() => fileInput.current?.click()}
-            disabled={busy}
-            className="mt-3 rounded-md border border-rule bg-paper px-4 py-2 text-sm text-ink hover:border-cite disabled:opacity-60"
+            disabled={uploading}
+            className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg border border-cite/70 bg-cite-soft px-4 text-sm font-medium text-cite hover:bg-cite hover:text-white disabled:opacity-60"
           >
-            {busy ? "Uploading…" : "Upload new version"}
+            <IconUpload />
+            {uploading ? "Uploading…" : "Upload new version"}
           </button>
         </section>
 
@@ -178,12 +172,12 @@ export function DocumentView({ id }: { id: string }) {
           {!confirming ? (
             <button
               onClick={() => setConfirming(true)}
-              className="mt-3 rounded-md border border-danger/40 bg-paper px-4 py-2 text-sm text-danger hover:bg-danger hover:text-paper"
+              className="mt-3 h-10 rounded-lg border border-danger/40 bg-paper px-4 text-sm text-danger hover:bg-danger hover:text-white"
             >
               Delete document
             </button>
           ) : (
-            <div className="mt-3 rounded-md border border-danger/40 bg-paper p-4">
+            <div className="mt-3 rounded-xl border border-danger/40 bg-paper p-4">
               <p className="text-sm leading-relaxed text-ink">
                 This permanently deletes the file, every version, its index and summary. Answers in your
                 conversations that drew on it will be replaced with a note that the source was deleted. This
@@ -193,7 +187,7 @@ export function DocumentView({ id }: { id: string }) {
                 <button
                   onClick={remove}
                   disabled={busy}
-                  className="rounded-md bg-danger px-4 py-2 text-sm font-medium text-paper disabled:opacity-60"
+                  className="h-10 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
                 >
                   {busy ? "Deleting…" : "Delete permanently"}
                 </button>

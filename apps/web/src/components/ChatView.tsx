@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, ask } from "@/lib/api";
 import { AssistantMessage, StreamingAnswer } from "./Answer";
+import { IconArrowUp, IconChevronDown, IconSearch } from "./icons";
 import { useWorkspace } from "./Workspace";
 
 const STAGE_LABEL = {
@@ -117,12 +118,12 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
         <div className="mx-auto max-w-[720px] px-5 py-8">
           {empty && (
             <div className="pt-6 sm:pt-14">
-              <h1 className="font-serif text-[1.75rem] leading-snug text-ink">What do you need to know?</h1>
+              <h1 className="font-serif text-[2rem] leading-snug tracking-[-0.01em] text-ink">What do you need to know?</h1>
               {ready.length === 0 ? (
                 <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">
                   {documents.length
                     ? "Your documents are still being processed. You can ask questions as soon as one shows as ready."
-                    : "Upload a document from the sidebar first. Answers come only from your documents, with the passage they rely on."}
+                    : "Upload a document with the Upload button in the sidebar, or drop a file there. Answers come only from your documents, with the passage they rely on."}
                 </p>
               ) : (
                 <>
@@ -139,7 +140,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                               setScope(d.id);
                               void send(q);
                             }}
-                            className="w-full rounded-md border border-rule bg-paper px-4 py-3 text-left hover:border-cite"
+                            className="w-full rounded-xl border border-rule bg-paper px-4 py-3 text-left transition-colors hover:border-cite hover:bg-cite-soft/40"
                           >
                             <span className="block text-[0.95rem] text-ink">{q}</span>
                             <span className="mt-0.5 block text-xs text-muted">From {d.title}</span>
@@ -157,7 +158,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
             {messages.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="flex justify-end">
-                  <p className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-ink px-4 py-2.5 text-[0.95rem] leading-relaxed text-paper">
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-cite-soft px-4 py-2.5 text-[0.95rem] leading-relaxed text-ink">
                     {m.content}
                   </p>
                 </div>
@@ -170,7 +171,10 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                 {streamText ? (
                   <StreamingAnswer text={streamText} />
                 ) : (
-                  <p className="text-sm text-muted">{stage ? STAGE_LABEL[stage] : "Starting…"}</p>
+                  <p className="flex items-center gap-2 text-sm text-muted">
+                    <span className="size-1.5 animate-pulse rounded-full bg-cite" aria-hidden />
+                    {stage ? STAGE_LABEL[stage] : "Starting…"}
+                  </p>
                 )}
               </div>
             )}
@@ -189,10 +193,29 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
           e.preventDefault();
           void send(input);
         }}
-        className="border-t border-rule bg-paper"
+        className="px-4 pb-4 pt-2 sm:px-5"
       >
-        <div className="mx-auto max-w-[720px] px-5 py-3">
-          <div className="flex items-end gap-2">
+        <div className="mx-auto max-w-[720px]">
+          {ready.length > 0 && (
+            <label className="relative mb-2 inline-flex h-8 max-w-full items-center rounded-full border border-rule bg-paper pl-3 pr-8 text-[0.8rem] text-ink-soft hover:border-cite focus-within:border-cite">
+              <IconSearch className="size-3.5 text-muted" />
+              <span className="ml-1.5 shrink-0 text-muted">Search in</span>
+              <select
+                value={scope}
+                onChange={(e) => setScope(e.target.value)}
+                className="ml-1 min-w-0 cursor-pointer appearance-none truncate bg-transparent font-medium text-ink focus:outline-none"
+              >
+                <option value="">All documents</option>
+                {ready.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+              <IconChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted" />
+            </label>
+          )}
+          <div className="flex items-end gap-2 rounded-2xl border border-rule bg-paper p-1.5 pl-4 shadow-[0_1px_2px_rgba(20,43,37,0.06)] focus-within:border-cite">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -204,36 +227,29 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
               }}
               rows={Math.min(6, Math.max(1, input.split("\n").length))}
               maxLength={2000}
-              placeholder={ready.length ? "Ask about your documents" : "Upload a document to start asking"}
+              placeholder={
+                ready.length
+                  ? scope
+                    ? `Ask about ${ready.find((d) => d.id === scope)?.title ?? "this document"}`
+                    : "Ask about your documents"
+                  : "Upload a document to start asking"
+              }
               aria-label="Your question"
               disabled={ready.length === 0}
-              className="min-h-[44px] flex-1 resize-none rounded-md border border-rule bg-paper px-3 py-2.5 text-[0.95rem] leading-relaxed focus:border-cite focus:outline-none disabled:bg-mist"
+              className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed placeholder:text-muted focus:outline-none disabled:cursor-not-allowed"
             />
             <button
               type="submit"
               disabled={busy || !input.trim() || ready.length === 0}
-              className="h-[44px] rounded-md bg-ink px-4 text-sm font-medium text-paper hover:bg-ink-soft disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong disabled:bg-rule disabled:text-muted"
             >
               {busy ? "Answering" : "Ask"}
+              {!busy && <IconArrowUp className="size-4" />}
             </button>
           </div>
-          {ready.length > 0 && (
-            <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-              Search in
-              <select
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
-                className="max-w-[60%] truncate rounded border border-rule bg-paper px-1.5 py-0.5 text-xs text-ink-soft"
-              >
-                <option value="">All documents</option>
-                {ready.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <p className="mt-1.5 hidden px-1 text-[0.72rem] text-muted sm:block">
+            Answers come only from your documents. Enter to send, Shift+Enter for a new line.
+          </p>
         </div>
       </form>
     </div>
