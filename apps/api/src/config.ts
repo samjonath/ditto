@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0"])
+  .transform((v) => v === "true" || v === "1");
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().default(4000),
+  DATABASE_URL: z.string().min(1),
+  DATABASE_SSL: bool.default(false),
+  ANTHROPIC_API_KEY: z.string().min(1),
+  VOYAGE_API_KEY: z.string().min(1),
+
+  /** Comma-separated list of browser origins allowed to call the API (Origin check / CSRF). */
+  WEB_ORIGIN: z.string().default("http://localhost:3000"),
+  SESSION_COOKIE_SECURE: bool.default(false),
+  /** Number of reverse proxies in front of the API (Vercel + Render = 2). */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+
+  // Per-user quotas (D-006)
+  MAX_FILE_MB: z.coerce.number().positive().default(20),
+  MAX_PAGES: z.coerce.number().int().positive().default(300),
+  MAX_DOCS_PER_USER: z.coerce.number().int().positive().default(25),
+  USER_DAILY_PAGES: z.coerce.number().int().positive().default(600),
+  USER_DAILY_QUESTIONS: z.coerce.number().int().positive().default(100),
+
+  // Global kill switches (D-006). Voyage gives 200M free tokens per model; stop well before.
+  VOYAGE_MONTHLY_TOKEN_CAP: z.coerce.number().int().positive().default(100_000_000),
+  ANTHROPIC_MONTHLY_USD_CAP: z.coerce.number().positive().default(30),
+
+  /** Minimum rerank relevance score for the best passage; below it we abstain (D-011). */
+  RERANK_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.35),
+  /** Run the ingestion worker inside this process. */
+  RUN_WORKER: bool.default(true),
+});
+
+export type Config = z.infer<typeof EnvSchema>;
+
+function load(): Config {
+  const parsed = EnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  return parsed.data;
+}
+
+export const config = load();
+
+export const allowedOrigins = config.WEB_ORIGIN.split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
