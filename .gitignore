@@ -1,0 +1,37 @@
+# deps / builds
+node_modules/
+.next/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# uploads / local data
+uploads/
+data/
+*.sqlite
+*.db
+
+# os / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# claude local settings
+.claude/settings.local.json
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# private working notes and the original brief (kept locally, not published)
+task-docs/
+docs/
