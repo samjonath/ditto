@@ -75,7 +75,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
 
         {/* Collapsed rail (desktop only) */}
         <div className={collapsed ? "hidden h-full flex-col items-center gap-2 py-3 lg:flex" : "hidden"}>
-          <Link href="/" aria-label="Docket home" className="grid size-10 place-items-center rounded-lg text-ink">
+          <Link href="/" aria-label="ditto home" className="grid size-10 place-items-center rounded-lg text-ink">
             <LogoMark size={26} />
           </Link>
           <RailButton label="Expand sidebar" onClick={onToggleCollapse}>
@@ -109,7 +109,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
         {/* Full sidebar */}
         <div className={`h-full min-h-0 flex-col ${collapsed ? "flex lg:hidden" : "flex"}`}>
           <div className="flex items-center gap-2 px-4 pt-3.5 pb-1">
-            <Link href="/" aria-label="Docket home" className="rounded-md py-1">
+            <Link href="/" aria-label="ditto home" className="rounded-md py-1">
               <Logo />
             </Link>
             <button

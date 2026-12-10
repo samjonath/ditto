@@ -13,7 +13,7 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "Docket: answers from your documents",
+  title: "ditto: answers from your documents",
   description: "Upload your documents and ask questions. Every answer shows where it came from.",
 };
 

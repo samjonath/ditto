@@ -1,6 +1,6 @@
 import { AuthForm } from "@/components/AuthForm";
 
-export const metadata = { title: "Sign in · Docket" };
+export const metadata = { title: "Sign in · ditto" };
 
 export default function LoginPage() {
   return <AuthForm mode="login" />;

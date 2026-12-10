@@ -44,8 +44,8 @@ export function useWorkspace(): WorkspaceValue {
 const PROCESSING = new Set(["queued", "parsing", "embedding", "summarizing"]);
 export const isProcessing = (d: DocumentDTO) => !!d.pending && PROCESSING.has(d.pending.status);
 
-const NAV_KEY = "docket.navCollapsed";
-const WIDTH_KEY = "docket.sourceWidth";
+const NAV_KEY = "ditto.navCollapsed";
+const WIDTH_KEY = "ditto.sourceWidth";
 
 type VersionChoice = "replace" | "new" | "cancel";
 interface VersionAsk {
