@@ -1,0 +1,266 @@
+/**
+ * Integration tests against a real Postgres (pgvector). Vendor APIs are mocked so the
+ * tests are free, deterministic and offline. They cover the brief's hard requirements:
+ * isolation (Q2), versioning (Q3), deletion (Q6) and abstaining (Q1).
+ */
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// ---- vendor mocks -------------------------------------------------------------------
+vi.mock("../src/llm/voyage.js", () => {
+  const vec = (text: string) => {
+    const v = new Array(1024).fill(0);
+    for (const w of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+      let h = 0;
+      for (const ch of w) h = (h * 31 + ch.charCodeAt(0)) % 1024;
+      v[h] += 1;
+    }
+    v[0] += 0.001; // never a zero vector
+    return v;
+  };
+  return {
+    embed: async (texts: string[]) => texts.map(vec),
+    // Relevant = shares a 5+ letter word with the query.
+    rerank: async (query: string, docs: string[], topK: number) => {
+      const words = new Set(query.toLowerCase().match(/[a-z]{5,}/g) ?? []);
+      return docs
+        .map((d, index) => ({
+          index,
+          score: (d.toLowerCase().match(/[a-z]{5,}/g) ?? []).some((w) => words.has(w)) ? 0.9 : 0.05,
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, topK);
+    },
+  };
+});
+
+vi.mock("../src/ingest/summarize.js", async (orig) => ({
+  ...(await orig<typeof import("../src/ingest/summarize.js")>()),
+  summarize: async () => ({ summary: "A test document.", questions: ["What is the rent?"] }),
+}));
+
+vi.mock("../src/chat/answer.js", async (orig) => ({
+  ...(await orig<typeof import("../src/chat/answer.js")>()),
+  standaloneQuestion: async (_h: unknown, q: string) => q,
+  answer: async (opts: { passages: { documentId: string; versionId: string; documentTitle: string; pageStart: number; content: string }[] }) => {
+    const p = opts.passages[0]!;
+    return {
+      text: `Answer from: ${p.content}`,
+      segments: [{ text: `Answer from: ${p.content}`, cites: [0] }],
+      citations: [{ n: 1, documentId: p.documentId, versionId: p.versionId, documentTitle: p.documentTitle, page: p.pageStart, quote: p.content }],
+      refused: false,
+    };
+  },
+}));
+
+// ---- imports after mocks -------------------------------------------------------------
+const { migrate } = await import("../src/db/migrate.js");
+const { pool, q } = await import("../src/db/client.js");
+const { createApp } = await import("../src/app.js");
+const { processNextJob } = await import("../src/ingest/worker.js");
+
+const app = createApp();
+
+async function signup(email: string) {
+  const agent = request.agent(app);
+  await agent.post("/api/auth/signup").send({ email, password: "correct horse battery" }).expect(201);
+  return agent;
+}
+
+async function drainJobs() {
+  while (await processNextJob()) {}
+}
+
+/** Parses an SSE response body into events. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Ev = { type: string; message?: any };
+function events(text: string): Ev[] {
+  return text
+    .split("\n\n")
+    .filter((b) => b.startsWith("data: "))
+    .map((b) => JSON.parse(b.slice(6)));
+}
+
+async function askQ(agent: ReturnType<typeof request.agent>, content: string, documentIds?: string[]) {
+  const chat = await agent.post("/api/chats").expect(201);
+  const res = await agent.post(`/api/chats/${chat.body.chat.id}/messages`).send({ content, documentIds });
+  return { res, chatId: chat.body.chat.id as string, events: res.status === 200 ? events(res.text) : [] };
+}
+
+beforeAll(async () => {
+  await migrate();
+});
+afterAll(async () => {
+  await pool.end();
+});
+
+describe("auth", () => {
+  it("signs up, reads /me, rejects wrong passwords generically, logs out", async () => {
+    const agent = await signup("auth@example.com");
+    const me = await agent.get("/api/auth/me").expect(200);
+    expect(me.body.user.email).toBe("auth@example.com");
+
+    const bad = await request(app).post("/api/auth/login").send({ email: "auth@example.com", password: "wrong" });
+    const unknown = await request(app).post("/api/auth/login").send({ email: "nobody@example.com", password: "wrong" });
+    expect(bad.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(bad.body.error.message).toBe(unknown.body.error.message);
+
+    await agent.post("/api/auth/logout").expect(204);
+    await agent.get("/api/auth/me").expect(401);
+  });
+
+  it("rejects state-changing requests from foreign origins", async () => {
+    const agent = await signup("origin@example.com");
+    await agent.post("/api/chats").set("Origin", "https://evil.example").expect(403);
+  });
+
+  it("stores only a hash of the session token", async () => {
+    const agent = await signup("hash@example.com");
+    const cookie = (await agent.get("/api/auth/me")).request.cookies as unknown as string;
+    const rows = await q<{ token_hash: string }>("SELECT token_hash FROM sessions");
+    for (const r of rows) expect(String(cookie)).not.toContain(r.token_hash);
+  });
+});
+
+describe("documents, isolation, versioning and deletion", () => {
+  let alice: ReturnType<typeof request.agent>;
+  let bob: ReturnType<typeof request.agent>;
+  let docId: string;
+  let v1Id: string;
+
+  beforeAll(async () => {
+    alice = await signup("alice@example.com");
+    bob = await signup("bob@example.com");
+  });
+
+  it("ingests an uploaded document asynchronously", async () => {
+    const up = await alice
+      .post("/api/documents")
+      .attach("file", Buffer.from("# Lease\n\n## Rent\n\nThe monthly rent is 1200 dollars, payable on the first day."), "lease.txt")
+      .expect(201);
+    docId = up.body.document.id;
+    expect(up.body.document.current).toBeNull();
+    expect(up.body.document.pending.status).toBe("queued");
+
+    await drainJobs();
+    const doc = (await alice.get(`/api/documents/${docId}`).expect(200)).body.document;
+    expect(doc.current.status).toBe("ready");
+    expect(doc.current.summary).toBe("A test document.");
+    v1Id = doc.current.id;
+    const chunks = await q("SELECT id FROM chunks WHERE version_id = $1 AND embedding IS NOT NULL", [v1Id]);
+    expect(chunks.length).toBeGreaterThan(0);
+  });
+
+  it("rejects files that aren't PDF/txt/md, judged by content", async () => {
+    const res = await alice.post("/api/documents").attach("file", Buffer.from("MZ\x90\x00binary"), "evil.exe");
+    expect(res.status).toBe(400);
+    const fake = await alice.post("/api/documents").attach("file", Buffer.from("not a pdf"), "fake.pdf");
+    expect(fake.status).toBe(400);
+  });
+
+  it("never exposes one user's documents, files, chunks or chats to another (Q2)", async () => {
+    await bob.get(`/api/documents/${docId}`).expect(404);
+    await bob.get(`/api/documents/${docId}/versions/${v1Id}/file`).expect(404);
+    await bob.get(`/api/documents/${docId}/versions/${v1Id}/pages/1`).expect(404);
+    await bob.patch(`/api/documents/${docId}`).send({ title: "hijack" }).expect(404);
+    await bob.delete(`/api/documents/${docId}`).expect(404);
+    await bob
+      .post("/api/documents")
+      .field("documentId", docId)
+      .attach("file", Buffer.from("overwrite attempt"), "x.txt")
+      .expect(404);
+    expect((await bob.get("/api/documents").expect(200)).body.documents).toEqual([]);
+
+    // Bob can't scope a question to Alice's document...
+    const scoped = await askQ(bob, "What is the monthly rent?", [docId]);
+    expect(scoped.res.status).toBe(404);
+    // ...and an unscoped question searches only Bob's (empty) library.
+    const own = await askQ(bob, "What is the monthly rent?");
+    const done = own.events.find((e) => e.type === "done") as { message: { payload: { status: string }; content: string } };
+    expect(done.message.payload.status).toBe("not_found");
+    expect(done.message.content).not.toContain("1200");
+
+    // Alice's chat is invisible to Bob.
+    const aliceChat = await alice.post("/api/chats").expect(201);
+    await bob.get(`/api/chats/${aliceChat.body.chat.id}`).expect(404);
+    await bob.post(`/api/chats/${aliceChat.body.chat.id}/messages`).send({ content: "hi" }).expect(404);
+  });
+
+  it("answers with citations from the user's own document", async () => {
+    const { events: ev } = await askQ(alice, "What is the monthly rent?");
+    const done = ev.find((e) => e.type === "done") as { message: { payload: { status: string; citations: { page: number }[] }; content: string } };
+    expect(done.message.payload.status).toBe("answered");
+    expect(done.message.content).toContain("1200");
+    expect(done.message.payload.citations[0]!.page).toBe(1);
+  });
+
+  it("abstains when nothing relevant is found (Q1)", async () => {
+    const { events: ev } = await askQ(alice, "Who won the football world cup?");
+    const done = ev.find((e) => e.type === "done")!;
+    expect(done.message.payload.status).toBe("not_found");
+  });
+
+  it("a new version replaces the old one completely (Q3)", async () => {
+    await alice
+      .post("/api/documents")
+      .field("documentId", docId)
+      .attach("file", Buffer.from("# Lease\n\n## Rent\n\nThe monthly rent is 1200 dollars, payable on the first day."), "lease.txt")
+      .expect(409); // identical to current version
+
+    await alice
+      .post("/api/documents")
+      .field("documentId", docId)
+      .attach("file", Buffer.from("# Lease v2\n\n## Rent\n\nThe monthly rent is 1500 dollars from March."), "lease.txt")
+      .expect(201);
+
+    // Before processing finishes, answers still come from v1.
+    let doc = (await alice.get(`/api/documents/${docId}`)).body.document;
+    expect(doc.current.id).toBe(v1Id);
+    expect(doc.pending.versionNo).toBe(2);
+
+    await drainJobs();
+    doc = (await alice.get(`/api/documents/${docId}`)).body.document;
+    expect(doc.current.versionNo).toBe(2);
+    expect(doc.pending).toBeNull();
+
+    // The old version and everything derived from it is gone.
+    expect(await q("SELECT 1 FROM document_versions WHERE id = $1", [v1Id])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM chunks WHERE version_id = $1", [v1Id])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM pages WHERE version_id = $1", [v1Id])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM version_files WHERE version_id = $1", [v1Id])).toHaveLength(0);
+
+    const { events: ev } = await askQ(alice, "What is the monthly rent?");
+    const done = ev.find((e) => e.type === "done")!;
+    expect(done.message.content).toContain("1500");
+    expect(done.message.content).not.toContain("1200");
+  });
+
+  it("deleting a document removes everything derived from it, including answers (Q6)", async () => {
+    const { chatId } = await askQ(alice, "What is the monthly rent?");
+    await alice.delete(`/api/documents/${docId}`).expect(204);
+
+    expect(await q("SELECT 1 FROM documents WHERE id = $1", [docId])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM chunks WHERE document_id = $1", [docId])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM document_versions WHERE document_id = $1", [docId])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM version_files f WHERE NOT EXISTS (SELECT 1 FROM document_versions v WHERE v.id = f.version_id)")).toHaveLength(0);
+
+    const chat = (await alice.get(`/api/chats/${chatId}`).expect(200)).body;
+    const assistant = chat.messages.find((m: { role: string }) => m.role === "assistant");
+    expect(assistant.payload.status).toBe("redacted");
+    expect(assistant.content).not.toContain("1500");
+    const leftovers = await q("SELECT 1 FROM messages WHERE content LIKE '%1500 dollars%'");
+    expect(leftovers).toHaveLength(0);
+  });
+
+  it("deleting the account removes all of the user's data", async () => {
+    const carol = await signup("carol@example.com");
+    await carol.post("/api/documents").attach("file", Buffer.from("Carol's notes about rent."), "carol.txt").expect(201);
+    await drainJobs();
+    const me = (await carol.get("/api/auth/me")).body.user.id;
+    await carol.delete("/api/auth/account").expect(204);
+    for (const table of ["documents", "document_versions", "chunks", "pages", "version_files", "chats", "messages", "sessions"]) {
+      expect(await q(`SELECT 1 FROM ${table} WHERE user_id = $1`, [me])).toHaveLength(0);
+    }
+  });
+});
