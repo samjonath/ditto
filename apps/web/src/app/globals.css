@@ -31,9 +31,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-cite);
-  outline-offset: 2px;
+/* In the base layer so utilities like focus:outline-none can turn it off where a component draws its own ring. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-cite);
+    outline-offset: 2px;
+  }
 }
 
 /* Reading text: answers and source passages */

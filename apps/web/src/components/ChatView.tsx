@@ -34,6 +34,8 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
+  const [composerHeight, setComposerHeight] = useState(160);
   const autoAsked = useRef(false);
 
   const ready = documents.filter((d) => d.current);
@@ -48,6 +50,15 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   }, [initialChatId]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // The composer overlays the conversation; keep a spacer as tall as it (it grows with the textarea).
+  useEffect(() => {
+    const el = composer.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => entry && setComposerHeight(entry.contentRect.height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -109,16 +120,20 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
     );
   }
 
-  const suggestions = ready.flatMap((d) => d.current!.suggestedQuestions.slice(0, 2).map((q) => ({ q, d }))).slice(0, 4);
+  const suggestions = ready
+    .flatMap((d) => d.current!.suggestedQuestions.slice(0, 2).map((q) => ({ q, d })))
+    .slice(0, 4);
   const empty = !loading && messages.length === 0 && !busy;
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto">
+    <div className="relative h-full">
+      <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-[720px] px-5 py-8">
           {empty && (
             <div className="pt-6 sm:pt-14">
-              <h1 className="font-serif text-[2rem] leading-snug tracking-[-0.01em] text-ink">What do you need to know?</h1>
+              <h1 className="font-serif text-[2rem] leading-snug tracking-[-0.01em] text-ink">
+                What do you need to know?
+              </h1>
               {ready.length === 0 ? (
                 <p className="mt-3 max-w-[60ch] leading-relaxed text-muted">
                   {documents.length
@@ -184,6 +199,8 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
               </p>
             )}
           </div>
+          {/* Room for the composer, which floats over the end of the conversation. */}
+          <div style={{ height: composerHeight }} aria-hidden />
           <div ref={bottom} />
         </div>
       </div>
@@ -193,63 +210,72 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
           e.preventDefault();
           void send(input);
         }}
-        className="px-4 pb-4 pt-2 sm:px-5"
+        ref={composer}
+        className="pointer-events-none absolute inset-x-0 bottom-0"
       >
-        <div className="mx-auto max-w-[720px]">
-          {ready.length > 0 && (
-            <label className="relative mb-2 inline-flex h-8 max-w-full items-center rounded-full border border-rule bg-paper pl-3 pr-8 text-[0.8rem] text-ink-soft hover:border-cite focus-within:border-cite">
-              <IconSearch className="size-3.5 text-muted" />
-              <span className="ml-1.5 shrink-0 text-muted">Search in</span>
-              <select
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
-                className="ml-1 min-w-0 cursor-pointer appearance-none truncate bg-transparent font-medium text-ink focus:outline-none"
-              >
-                <option value="">All documents</option>
-                {ready.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.title}
-                  </option>
-                ))}
-              </select>
-              <IconChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted" />
-            </label>
-          )}
-          <div className="flex items-end gap-2 rounded-2xl border border-rule bg-paper p-1.5 pl-4 shadow-[0_1px_2px_rgba(20,43,37,0.06)] focus-within:border-cite">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void send(input);
-                }
-              }}
-              rows={Math.min(6, Math.max(1, input.split("\n").length))}
-              maxLength={2000}
-              placeholder={
-                ready.length
-                  ? scope
-                    ? `Ask about ${ready.find((d) => d.id === scope)?.title ?? "this document"}`
-                    : "Ask about your documents"
-                  : "Upload a document to start asking"
-              }
-              aria-label="Your question"
-              disabled={ready.length === 0}
-              className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed placeholder:text-muted focus:outline-none disabled:cursor-not-allowed"
-            />
-            <button
-              type="submit"
-              disabled={busy || !input.trim() || ready.length === 0}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong disabled:bg-rule disabled:text-muted"
-            >
-              {busy ? "Answering" : "Ask"}
-              {!busy && <IconArrowUp className="size-4" />}
-            </button>
+        {/* Transparent band: the conversation fades out behind the scope picker instead of being cut off. */}
+        <div className="bg-linear-to-b from-mist/0 to-mist px-4 pt-8 pb-2 sm:px-5">
+          <div className="mx-auto max-w-[720px]">
+            {ready.length > 0 && (
+              <label className="pointer-events-auto relative inline-flex h-8 max-w-full items-center rounded-full border border-rule/80 bg-paper/70 pl-3 pr-8 text-[0.8rem] text-ink-soft backdrop-blur-sm hover:border-cite focus-within:border-cite">
+                <IconSearch className="size-3.5 text-muted" />
+                <span className="ml-1.5 shrink-0 text-muted">Search in</span>
+                <select
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value)}
+                  className="ml-1 min-w-0 cursor-pointer appearance-none truncate bg-transparent font-medium text-ink focus:outline-none"
+                >
+                  <option value="">All documents</option>
+                  {ready.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </select>
+                <IconChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted" />
+              </label>
+            )}
           </div>
-          <p className="mt-1.5 hidden px-1 text-[0.72rem] text-muted sm:block">
-            Answers come only from your documents. Enter to send, Shift+Enter for a new line.
-          </p>
+        </div>
+        {/* Solid area: the input and the hint below it. */}
+        <div className="pointer-events-auto bg-mist px-4 pb-4 sm:px-5">
+          <div className="mx-auto max-w-[720px]">
+            <div className="flex items-end gap-2 rounded-2xl border border-rule bg-paper p-1.5 pl-4 shadow-[0_1px_2px_rgba(20,43,37,0.06)] transition-[border-color,box-shadow] focus-within:border-cite focus-within:shadow-[0_0_0_3px_rgba(28,107,88,0.14)]">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void send(input);
+                  }
+                }}
+                rows={Math.min(6, Math.max(1, input.split("\n").length))}
+                maxLength={2000}
+                placeholder={
+                  ready.length
+                    ? scope
+                      ? `Ask about ${ready.find((d) => d.id === scope)?.title ?? "this document"}`
+                      : "Ask about your documents"
+                    : "Upload a document to start asking"
+                }
+                aria-label="Your question"
+                disabled={ready.length === 0}
+                className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed placeholder:text-muted outline-none focus-visible:outline-none disabled:cursor-not-allowed"
+              />
+              <button
+                type="submit"
+                disabled={busy || !input.trim() || ready.length === 0}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong disabled:bg-rule disabled:text-muted"
+              >
+                {busy ? "Answering" : "Ask"}
+                {!busy && <IconArrowUp className="size-4" />}
+              </button>
+            </div>
+            <p className="mt-1.5 hidden px-1 text-[0.72rem] text-muted sm:block">
+              Answers come only from your documents. Enter to send, Shift+Enter for a new line.
+            </p>
+          </div>
         </div>
       </form>
     </div>
