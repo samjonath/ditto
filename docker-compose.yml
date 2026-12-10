@@ -1,0 +1,39 @@
+# One command: `docker compose up --build`  (needs a .env with ANTHROPIC_API_KEY and VOYAGE_API_KEY)
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ["5433:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgres://app:app@db:5432/app
+      WEB_ORIGIN: http://localhost:3000
+      SESSION_COOKIE_SECURE: "false"
+      PORT: "4000"
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["4000:4000"]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:4000
+    depends_on: [api]
+    ports: ["3000:3000"]
+
+volumes:
+  dbdata:
