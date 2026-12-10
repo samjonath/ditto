@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, formatBytes } from "@/lib/api";
 import { docColors } from "@/lib/docColor";
-import { IconFile, IconPanelLeft, IconPlus, IconTrash, IconUpload, IconUser, IconX } from "./icons";
+import { AccountMenu } from "./AccountMenu";
+import { IconFile, IconPanelLeft, IconPlus, IconTrash, IconUpload, IconX } from "./icons";
 import { Logo, LogoMark } from "./Logo";
 import { ProgressBar, StatusLine } from "./StatusLine";
 import { isProcessing, useWorkspace, type UploadItem } from "./Workspace";
@@ -106,14 +107,9 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
           {processing && (
             <span className="mt-1 size-2 animate-pulse rounded-full bg-cite" title="Processing documents" />
           )}
-          <Link
-            href="/account"
-            aria-label="Account"
-            title={user.email}
-            className="mt-auto grid size-10 place-items-center rounded-lg text-muted hover:bg-mist hover:text-ink"
-          >
-            <IconUser className="size-[18px]" />
-          </Link>
+          <div className="mt-auto">
+            <AccountMenu email={user.email} onSignOut={signOut} variant="rail" />
+          </div>
         </div>
 
         {/* Full sidebar */}
@@ -234,18 +230,8 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
             )}
           </nav>
 
-          <div className="border-t border-rule px-4 py-3 text-sm">
-            <p className="truncate text-ink-soft" title={user.email}>
-              {user.email}
-            </p>
-            <div className="mt-1 flex gap-4">
-              <Link href="/account" className="text-muted hover:text-ink">
-                Account
-              </Link>
-              <button onClick={signOut} className="text-muted hover:text-ink">
-                Sign out
-              </button>
-            </div>
+          <div className="border-t border-rule p-2">
+            <AccountMenu email={user.email} onSignOut={signOut} variant="full" />
           </div>
         </div>
       </aside>

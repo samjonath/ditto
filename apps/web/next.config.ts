@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   poweredByHeader: false,
+  // Dev only: the default bottom-left badge covers the account button in the sidebar.
+  devIndicators: { position: "bottom-right" },
   turbopack: {
     root: path.join(import.meta.dirname, "../.."),
     rules: {
