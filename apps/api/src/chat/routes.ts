@@ -190,6 +190,8 @@ chatsRouter.post("/:id/messages", async (req, res) => {
     send({ type: "stage", stage: "searching" });
     const ranked = await retrieve(userId, standalone, documentIds ?? null);
     const passages = selectPassages(ranked);
+    // Scores only, never text: used to tune RERANK_MIN_SCORE on real questions.
+    console.info(`[ask] top=${ranked.slice(0, 5).map((r) => r.score.toFixed(3)).join(",")} kept=${passages?.length ?? 0}`);
 
     if (!passages) {
       // D-011: abstain instead of guessing. Show what we did find.
