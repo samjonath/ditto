@@ -3,7 +3,7 @@
 import type { AssistantPayload, MessageDTO } from "@app/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, api } from "@/lib/api";
 import { AssistantMessage, StreamingAnswer } from "./Answer";
 import { mergeMessages, useChatStreams } from "./ChatStreams";
@@ -18,6 +18,28 @@ const STAGE_LABEL = {
   searching: "Searching your documents…",
   answering: "Writing the answer…",
 } as const;
+
+/** Below the sm breakpoint the question box is too narrow for the longer hints, which would wrap and be cut off. */
+const NARROW = "(max-width: 639.98px)";
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(NARROW);
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
+
+/** The question box's hint. Short forms on phones: the scope pills above the box name the documents. */
+function composerHint(readyCount: number, selected: string[], titleOf: (id: string) => string | undefined, narrow: boolean) {
+  if (readyCount === 0) return narrow ? "Upload a document first" : "Upload a document to start asking";
+  if (selected.length === 1) return narrow ? "Ask about this document" : `Ask about ${titleOf(selected[0]) ?? "this document"}`;
+  if (selected.length > 1) return narrow ? `Ask about ${selected.length} documents` : `Ask about these ${selected.length} documents`;
+  return "Ask about your documents";
+}
 
 interface Props {
   chatId: string | null;
@@ -58,6 +80,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const composer = useRef<HTMLFormElement>(null);
   const [composerHeight, setComposerHeight] = useState(160);
   const autoAsked = useRef(false);
+  const narrow = useNarrow();
 
   const ready = documents.filter((d) => d.current);
   // Ignore selections whose document is gone or not ready.
@@ -297,15 +320,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                 }}
                 rows={Math.min(6, Math.max(1, input.split("\n").length))}
                 maxLength={2000}
-                placeholder={
-                  ready.length
-                    ? selected.length === 1
-                      ? `Ask about ${ready.find((d) => d.id === selected[0])?.title ?? "this document"}`
-                      : selected.length > 1
-                        ? `Ask about these ${selected.length} documents`
-                        : "Ask about your documents"
-                    : "Upload a document to start asking"
-                }
+                placeholder={composerHint(ready.length, selected, (id) => ready.find((d) => d.id === id)?.title, narrow)}
                 aria-label="Your question"
                 disabled={ready.length === 0}
                 className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed pointer-coarse:min-h-11 pointer-coarse:text-base placeholder:text-muted outline-none focus-visible:outline-none disabled:cursor-not-allowed"
