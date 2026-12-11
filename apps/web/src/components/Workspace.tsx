@@ -7,6 +7,7 @@ import { ApiError, api, type User } from "@/lib/api";
 import { CHAT_MIN, SOURCE_DEFAULT, SOURCE_MIN } from "@/lib/layout";
 import { IconMenu, IconPanelRight } from "./icons";
 import { LogoMark } from "./Logo";
+import { ChatStreamsProvider } from "./ChatStreams";
 import { Sidebar } from "./Sidebar";
 import { SidePanel, SourceView, SourcesOverview, uniqueSources } from "./SourcePanel";
 import { docColors } from "@/lib/docColor";
@@ -234,80 +235,82 @@ export function Workspace({ children }: { children: React.ReactNode }) {
 
   return (
     <Ctx.Provider value={value}>
-      <div className="flex h-full">
-        <Sidebar
-          open={navOpen}
-          onClose={() => setNavOpen(false)}
-          collapsed={navCollapsed}
-          onToggleCollapse={toggleNav}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 sm:px-4">
-            <button
-              onClick={() => setNavOpen(true)}
-              className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper lg:hidden"
-              aria-label="Open menu"
-            >
-              <IconMenu className="size-5" />
-            </button>
-            <LogoMark size={22} className="text-ink lg:hidden" />
-            <p className="min-w-0 truncate text-sm font-medium text-ink-soft">{title}</p>
-            {(chatSources.length > 0 || source) && (
+      <ChatStreamsProvider refreshChats={refreshChats}>
+        <div className="flex h-full">
+          <Sidebar
+            open={navOpen}
+            onClose={() => setNavOpen(false)}
+            collapsed={navCollapsed}
+            onToggleCollapse={toggleNav}
+          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 sm:px-4">
               <button
-                onClick={() => setSourceOpen((o) => !o)}
-                aria-expanded={showPanel}
-                title={showPanel ? "Hide sources" : source ? "Show the selected source" : "All sources in this chat"}
-                className={`ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8rem] transition-colors ${
-                  showPanel
-                    ? "border-cite bg-cite-soft text-cite-strong"
-                    : "border-rule bg-paper text-ink-soft hover:border-cite hover:text-ink"
-                }`}
+                onClick={() => setNavOpen(true)}
+                className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper lg:hidden"
+                aria-label="Open menu"
               >
-                <IconPanelRight open={showPanel} />
-                Sources
-                {sourceCount > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 text-[0.7rem] font-semibold tabular-nums ${
-                      showPanel ? "bg-paper text-cite" : "bg-mist text-muted"
-                    }`}
-                  >
-                    {sourceCount}
-                  </span>
-                )}
+                <IconMenu className="size-5" />
               </button>
-            )}
-          </header>
-          <main className="min-h-0 flex-1">{children}</main>
+              <LogoMark size={22} className="text-ink lg:hidden" />
+              <p className="min-w-0 truncate text-sm font-medium text-ink-soft">{title}</p>
+              {(chatSources.length > 0 || source) && (
+                <button
+                  onClick={() => setSourceOpen((o) => !o)}
+                  aria-expanded={showPanel}
+                  title={showPanel ? "Hide sources" : source ? "Show the selected source" : "All sources in this chat"}
+                  className={`ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8rem] transition-colors ${
+                    showPanel
+                      ? "border-cite bg-cite-soft text-cite-strong"
+                      : "border-rule bg-paper text-ink-soft hover:border-cite hover:text-ink"
+                  }`}
+                >
+                  <IconPanelRight open={showPanel} />
+                  Sources
+                  {sourceCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 text-[0.7rem] font-semibold tabular-nums ${
+                        showPanel ? "bg-paper text-cite" : "bg-mist text-muted"
+                      }`}
+                    >
+                      {sourceCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            </header>
+            <main className="min-h-0 flex-1">{children}</main>
+          </div>
+          {showPanel && (
+            <SidePanel
+              width={Math.min(sourceWidth, maxSource)}
+              maxWidth={maxSource}
+              docked={docked}
+              onWidthChange={changeSourceWidth}
+              onClose={closePanel}
+            >
+              {source ? (
+                <SourceView
+                  key={`${source.versionId}:${source.page}:${source.quote}`}
+                  citation={source}
+                  onClose={closePanel}
+                  onBack={chatSources.length > 0 ? () => setSource(null) : undefined}
+                />
+              ) : (
+                <SourcesOverview
+                  citations={chatSources}
+                  colorOf={docColors(documents)}
+                  onOpen={(c) => {
+                    openSource(c);
+                    revealInChat(c);
+                  }}
+                  onClose={closePanel}
+                />
+              )}
+            </SidePanel>
+          )}
         </div>
-        {showPanel && (
-          <SidePanel
-            width={Math.min(sourceWidth, maxSource)}
-            maxWidth={maxSource}
-            docked={docked}
-            onWidthChange={changeSourceWidth}
-            onClose={closePanel}
-          >
-            {source ? (
-              <SourceView
-                key={`${source.versionId}:${source.page}:${source.quote}`}
-                citation={source}
-                onClose={closePanel}
-                onBack={chatSources.length > 0 ? () => setSource(null) : undefined}
-              />
-            ) : (
-              <SourcesOverview
-                citations={chatSources}
-                colorOf={docColors(documents)}
-                onOpen={(c) => {
-                  openSource(c);
-                  revealInChat(c);
-                }}
-                onClose={closePanel}
-              />
-            )}
-          </SidePanel>
-        )}
-      </div>
+      </ChatStreamsProvider>
       {versionAsk && (
         <VersionDialog
           ask={versionAsk}

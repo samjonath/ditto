@@ -2,9 +2,10 @@
 
 import type { AssistantPayload, MessageDTO } from "@app/shared";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ApiError, api, ask } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, api } from "@/lib/api";
 import { AssistantMessage, StreamingAnswer } from "./Answer";
+import { mergeMessages, useChatStreams } from "./ChatStreams";
 import { IconArrowUp } from "./icons";
 import { ScopeBadge } from "./ScopeBadge";
 import { ScopePicker } from "./ScopePicker";
@@ -25,8 +26,12 @@ interface Props {
 
 export function ChatView({ chatId: initialChatId, initialQuestion, initialScope }: Props) {
   const { documents, refreshChats, setChatSources } = useWorkspace();
+  const { streams, startAsk } = useChatStreams();
   const [chatId, setChatId] = useState(initialChatId);
-  const [messages, setMessages] = useState<MessageDTO[]>([]);
+  // The answer stream lives in the workspace, so it survives leaving and reopening this chat.
+  const stream = chatId ? streams[chatId] : undefined;
+  const [serverMessages, setServerMessages] = useState<MessageDTO[]>([]);
+  const messages = useMemo(() => mergeMessages(serverMessages, stream?.messages ?? []), [serverMessages, stream?.messages]);
   // Every citation in this chat, for the "Sources" panel in the top bar.
   useEffect(() => {
     setChatSources(
@@ -36,13 +41,16 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const [loading, setLoading] = useState(!!initialChatId);
   const [notFound, setNotFound] = useState(false);
   const [input, setInput] = useState("");
-  // Documents to search; empty means all of them.
-  const [scope, setScope] = useState<string[]>(initialScope ? [initialScope] : []);
-  const [stage, setStage] = useState<keyof typeof STAGE_LABEL | null>(null);
-  const [streamText, setStreamText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  // Documents to search; empty means all of them. A chat reopened mid-answer keeps that answer's scope.
+  const [scope, setScope] = useState<string[]>(() =>
+    initialScope ? [initialScope] : initialChatId ? (streams[initialChatId]?.documentIds ?? []) : [],
+  );
+  const [creating, setCreating] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const busy = creating || !!stream?.running;
+  const stage = stream?.running ? stream.stage : null;
+  const streamText = stream?.running ? stream.text : "";
+  const error = localError ?? stream?.error ?? null;
   const bottom = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLFormElement>(null);
   const [composerHeight, setComposerHeight] = useState(160);
@@ -57,7 +65,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
     api
       .chat(initialChatId)
       .then(({ messages }) => {
-        setMessages(messages);
+        setServerMessages(messages);
         // Continue a conversation with the scope of its last question.
         const last = [...messages].reverse().find((m) => m.role === "user");
         const prev = last && "scope" in last.payload ? last.payload.scope : undefined;
@@ -67,7 +75,14 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
       .finally(() => setLoading(false));
   }, [initialChatId]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  // A question the server never received goes back into the composer.
+  // (State adjusted during render, per the React docs, rather than in an effect.)
+  const unsaved = stream && !stream.running && stream.error && !stream.saved ? stream.question : null;
+  const [restored, setRestored] = useState<string | null>(null);
+  if (unsaved && unsaved !== restored) {
+    setRestored(unsaved);
+    if (!input) setInput(unsaved);
+  }
 
   // The composer overlays the conversation; keep a spacer as tall as it (it grows with the textarea).
   useEffect(() => {
@@ -82,40 +97,28 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages.length, streamText, stage]);
 
-  async function send(question: string) {
+  /** Asks in this chat (creating it first if needed). `documentIds` overrides the selected scope. */
+  async function send(question: string, documentIds: string[] = selected) {
     const content = question.trim();
     if (!content || busy) return;
-    setBusy(true);
-    setError(null);
-    setInput("");
-    setStreamText("");
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      let id = chatId;
-      if (!id) {
+    setLocalError(null);
+    let id = chatId;
+    if (!id) {
+      setCreating(true);
+      try {
         id = (await api.createChat()).chat.id;
-        setChatId(id);
-        window.history.replaceState(null, "", `/chat/${id}`);
+      } catch (err) {
+        setLocalError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try asking again.");
+        return;
+      } finally {
+        setCreating(false);
       }
-      for await (const ev of ask(id, content, selected.length ? selected : undefined, controller.signal)) {
-        if (ev.type === "user_message") setMessages((m) => [...m, ev.message]);
-        else if (ev.type === "stage") setStage(ev.stage);
-        else if (ev.type === "delta") setStreamText((t) => t + ev.text);
-        else if (ev.type === "done") setMessages((m) => [...m, ev.message]);
-        else if (ev.type === "error") setError(ev.message);
-      }
-      void refreshChats();
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        setError(err instanceof ApiError ? err.message : "The connection dropped. Try asking again.");
-        setInput(content);
-      }
-    } finally {
-      setBusy(false);
-      setStage(null);
-      setStreamText("");
+      setChatId(id);
+      window.history.replaceState(null, "", `/chat/${id}`);
+      void refreshChats().catch(() => {});
     }
+    setInput("");
+    startAsk(id, content, documentIds);
   }
 
   // Questions started from a document page (?q=...) are asked once on arrival.
@@ -171,7 +174,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                           <button
                             onClick={() => {
                               setScope([d.id]);
-                              void send(q);
+                              void send(q, [d.id]);
                             }}
                             className="w-full rounded-xl border border-rule bg-paper px-4 py-3 text-left transition-colors hover:border-cite hover:bg-cite-soft/40"
                           >
@@ -199,6 +202,13 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
               ) : (
                 <AssistantMessage key={m.id} message={m} />
               ),
+            )}
+            {stream?.running && !stream.saved && stream.question && (
+              <div className="flex items-end justify-end gap-2">
+                <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-cite-soft px-4 py-2.5 text-[0.95rem] leading-relaxed text-ink">
+                  {stream.question}
+                </p>
+              </div>
             )}
             {busy && (
               <div aria-live="polite">
