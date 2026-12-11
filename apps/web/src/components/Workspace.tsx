@@ -263,7 +263,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
             <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule px-3 sm:px-4">
               <button
                 onClick={() => setNavOpen(true)}
-                className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper lg:hidden"
+                className="tap grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper lg:hidden"
                 aria-label="Open menu"
               >
                 <IconMenu className="size-5" />
@@ -275,7 +275,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                   onClick={() => setSourceOpen((o) => !o)}
                   aria-expanded={showPanel}
                   title={showPanel ? "Hide sources" : source ? "Show the selected source" : "All sources in this chat"}
-                  className={`ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8rem] transition-colors ${
+                  className={`tap ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8rem] transition-colors ${
                     showPanel
                       ? "border-cite bg-cite-soft text-cite-strong"
                       : "border-rule bg-paper text-ink-soft hover:border-cite hover:text-ink"
@@ -376,17 +376,17 @@ function VersionDialog({ ask, onChoose }: { ask: VersionAsk; onChoose: (c: Versi
           <button
             ref={first}
             onClick={() => onChoose("replace")}
-            className="h-10 rounded-lg bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong"
+            className="tap h-10 rounded-lg bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong"
           >
             Replace with new version
           </button>
           <button
             onClick={() => onChoose("new")}
-            className="h-10 rounded-lg border border-rule px-4 text-sm text-ink hover:border-cite"
+            className="tap h-10 rounded-lg border border-rule px-4 text-sm text-ink hover:border-cite"
           >
             Keep both
           </button>
-          <button onClick={() => onChoose("cancel")} className="h-10 px-3 text-sm text-muted hover:text-ink">
+          <button onClick={() => onChoose("cancel")} className="tap h-10 px-3 text-sm text-muted hover:text-ink">
             Cancel
           </button>
         </div>

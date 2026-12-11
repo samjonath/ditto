@@ -33,13 +33,13 @@ export default function AccountPage() {
           <input
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="mt-1 block w-48 h-10 rounded-lg border border-rule bg-paper px-3"
+            className="tap mt-1 block w-48 h-10 rounded-lg border border-rule bg-paper px-3"
           />
         </label>
         <button
           onClick={del}
           disabled={confirm !== "delete" || busy}
-          className="mt-3 h-10 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-40"
+          className="tap mt-3 h-10 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-40"
         >
           {busy ? "Deleting…" : "Delete my account and data"}
         </button>

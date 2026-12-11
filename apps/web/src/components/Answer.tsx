@@ -28,7 +28,7 @@ function citationComponents(citations: Citation[], open: (c: Citation) => void, 
             aria-label={
               c.deleted ? `Citation ${c.n}, source deleted` : `Citation ${c.n}: ${c.documentTitle}, page ${c.page}`
             }
-            className={`mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] px-1 font-sans text-[0.68rem] font-semibold leading-none ${
+            className={`tap-hit mx-[1px] inline-flex h-[1.2rem] min-w-[1.2rem] -translate-y-[0.3em] items-center justify-center rounded-[5px] px-1 font-sans text-[0.68rem] font-semibold leading-none ${
               c.deleted
                 ? "bg-danger/10 text-danger line-through decoration-1 hover:bg-danger hover:text-white"
                 : sourceKey(c) === active
@@ -81,7 +81,7 @@ function SourcesList({ citations }: { citations: Citation[] }) {
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
+          className="tap group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper"
         >
           <span className="shrink-0 whitespace-nowrap font-medium text-ink">{summary}</span>
           {!open && (
@@ -138,7 +138,7 @@ function SourcesList({ citations }: { citations: Citation[] }) {
                         data-source={sourceKey(c)}
                         aria-current={sourceKey(c) === activeSource ? "true" : undefined}
                         aria-label={`Open source ${c.n}: ${c.documentTitle}, page ${c.page}`}
-                        className={`group/row flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper ${
+                        className={`group/row flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-paper pointer-coarse:py-2.5 ${
                           sourceKey(c) === activeSource ? "bg-paper ring-1 ring-cite/40" : ""
                         }`}
                       >
@@ -185,7 +185,7 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="text-sm text-cite underline underline-offset-2"
+        className="tap text-sm text-cite underline underline-offset-2"
       >
         {open ? "Hide" : "Show"} the closest passages that were found
       </button>
@@ -195,7 +195,7 @@ function ClosestPassages({ passages }: { passages: Passage[] }) {
             <li key={i} className="rounded-lg border border-rule bg-paper p-3">
               <button
                 type="button"
-                className="text-left text-sm font-medium text-ink hover:underline"
+                className="tap text-left text-sm font-medium text-ink hover:underline"
                 onClick={() =>
                   openSource({
                     n: i + 1,

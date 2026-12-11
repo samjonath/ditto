@@ -88,7 +88,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        className={`inline-flex h-8 items-center gap-1.5 rounded-full border bg-paper/80 pl-3 pr-2.5 text-[0.8rem] backdrop-blur-sm outline-none transition-[color,border-color,box-shadow] focus-visible:shadow-[0_0_0_3px_rgba(28,107,88,0.18)] ${
+        className={`tap inline-flex h-8 items-center gap-1.5 rounded-full border bg-paper/80 pl-3 pr-2.5 text-[0.8rem] backdrop-blur-sm outline-none transition-[color,border-color,box-shadow] focus-visible:shadow-[0_0_0_3px_rgba(28,107,88,0.18)] ${
           open ? "border-cite text-ink" : "border-rule/80 text-ink-soft hover:border-cite"
         }`}
       >
@@ -103,7 +103,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
       {selectedDocs.map((d) => (
         <span
           key={d.id}
-          className="chip-in inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-rule/80 bg-paper/80 pl-2.5 pr-1 text-[0.8rem] text-ink backdrop-blur-sm"
+          className="chip-in inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full pointer-coarse:h-11 pointer-coarse:pr-0 border border-rule/80 bg-paper/80 pl-2.5 pr-1 text-[0.8rem] text-ink backdrop-blur-sm"
         >
           <span className="size-2 shrink-0 rounded-full" style={{ background: colorOf(d.id) }} aria-hidden />
           <span className="truncate">{d.title}</span>
@@ -111,7 +111,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
             type="button"
             onClick={() => toggle(d.id)}
             aria-label={`Stop searching ${d.title}`}
-            className="grid size-6 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-mist hover:text-ink"
+            className="tap grid size-6 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-mist hover:text-ink"
           >
             <IconX className="size-3" />
           </button>
@@ -135,7 +135,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
                 placeholder="Find a document"
                 aria-label="Find a document"
                 aria-controls={listId}
-                className="h-9 w-full rounded-lg bg-mist/70 px-3 text-sm placeholder:text-muted outline-none focus-visible:outline-none focus:bg-mist"
+                className="tap h-9 w-full rounded-lg bg-mist/70 px-3 text-sm pointer-coarse:text-base placeholder:text-muted outline-none focus-visible:outline-none focus:bg-mist"
               />
             </div>
           )}
@@ -160,7 +160,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
                     aria-selected={checked}
                     onMouseEnter={() => setActive(i)}
                     onClick={() => choose(o)}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors pointer-coarse:py-3 ${
                       active === i ? "bg-mist" : ""
                     }`}
                   >
@@ -197,7 +197,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
                 <button
                   type="button"
                   onClick={() => onChange(() => [])}
-                  className="h-7 rounded-md px-2.5 text-xs text-muted hover:bg-paper hover:text-ink"
+                  className="tap h-7 rounded-md px-2.5 text-xs text-muted hover:bg-paper hover:text-ink"
                 >
                   Clear
                 </button>
@@ -205,7 +205,7 @@ export function ScopePicker({ documents, value, onChange, colorOf }: Props) {
               <button
                 type="button"
                 onClick={close}
-                className="h-7 rounded-md bg-cite px-3 text-xs font-medium text-white hover:bg-cite-strong"
+                className="tap h-7 rounded-md bg-cite px-3 text-xs font-medium text-white hover:bg-cite-strong"
               >
                 Done
               </button>

@@ -49,7 +49,7 @@ export function AccountMenu({ email, onSignOut, variant }: Props) {
     </span>
   );
   const item =
-    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft outline-none transition-colors hover:bg-mist hover:text-ink focus-visible:bg-mist focus-visible:text-ink";
+    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft outline-none pointer-coarse:py-3 transition-colors hover:bg-mist hover:text-ink focus-visible:bg-mist focus-visible:text-ink";
 
   return (
     <div ref={root} className="relative" onKeyDown={onKeyDown}>
@@ -64,8 +64,8 @@ export function AccountMenu({ email, onSignOut, variant }: Props) {
         title={variant === "rail" ? email : undefined}
         className={
           variant === "rail"
-            ? `grid size-10 place-items-center rounded-lg transition-colors hover:bg-mist ${open ? "bg-mist" : ""}`
-            : `flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-mist ${
+            ? `tap grid size-10 place-items-center rounded-lg transition-colors hover:bg-mist ${open ? "bg-mist" : ""}`
+            : `tap flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-mist ${
                 open ? "bg-mist" : ""
               }`
         }

@@ -88,7 +88,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
 
         {/* Collapsed rail (desktop only) */}
         <div className={collapsed ? "hidden h-full flex-col items-center gap-2 py-3 lg:flex" : "hidden"}>
-          <Link href="/" aria-label="ditto home" className="grid size-10 place-items-center rounded-lg text-ink">
+          <Link href="/" aria-label="ditto home" className="tap grid size-10 place-items-center rounded-lg text-ink">
             <LogoMark size={26} />
           </Link>
           <RailButton label="Expand sidebar" onClick={onToggleCollapse}>
@@ -99,7 +99,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
             href="/"
             aria-label="New question"
             title="New question"
-            className="grid size-10 place-items-center rounded-lg bg-cite text-white hover:bg-cite-strong"
+            className="tap grid size-10 place-items-center rounded-lg bg-cite text-white hover:bg-cite-strong"
           >
             <IconPlus className="size-[18px]" />
           </Link>
@@ -117,21 +117,21 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
         {/* Full sidebar */}
         <div className={`h-full min-h-0 flex-col ${collapsed ? "flex lg:hidden" : "flex"}`}>
           <div className="flex items-center gap-2 px-4 pt-3.5 pb-1">
-            <Link href="/" aria-label="ditto home" className="rounded-md py-1">
+            <Link href="/" aria-label="ditto home" className="tap rounded-md py-1 pointer-coarse:flex pointer-coarse:items-center">
               <Logo />
             </Link>
             <button
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="ml-auto hidden size-9 place-items-center rounded-lg text-muted hover:bg-mist hover:text-ink lg:grid"
+              className="tap ml-auto hidden size-9 place-items-center rounded-lg text-muted hover:bg-mist hover:text-ink lg:grid"
             >
               <IconPanelLeft open className="size-[18px]" />
             </button>
             <button
               onClick={onClose}
               aria-label="Close menu"
-              className="ml-auto grid size-9 place-items-center rounded-lg text-muted hover:bg-mist lg:hidden"
+              className="tap ml-auto grid size-9 place-items-center rounded-lg text-muted hover:bg-mist lg:hidden"
             >
               <IconX className="size-[18px]" />
             </button>
@@ -140,7 +140,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
           <div className="px-3 pt-3">
             <Link
               href="/"
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-cite text-sm font-medium text-white hover:bg-cite-strong"
+              className="tap flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-cite text-sm font-medium text-white hover:bg-cite-strong"
             >
               <IconPlus />
               New question
@@ -152,7 +152,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
               <h2 className="text-[0.8rem] font-semibold text-ink-soft">Documents</h2>
               <button
                 onClick={pick}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-cite/70 bg-cite-soft px-2.5 text-[0.8rem] font-medium text-cite hover:border-cite hover:bg-cite hover:text-white"
+                className="tap inline-flex h-8 items-center gap-1.5 rounded-lg border border-cite/70 bg-cite-soft px-2.5 text-[0.8rem] font-medium text-cite hover:border-cite hover:bg-cite hover:text-white"
               >
                 <IconUpload className="size-3.5" />
                 Upload
@@ -170,7 +170,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                   <li key={d.id}>
                     <Link
                       href={href}
-                      className={`flex gap-2.5 rounded-lg px-2.5 py-2 ${active ? "bg-mist" : "hover:bg-mist/70"}`}
+                      className={`tap flex gap-2.5 rounded-lg px-2.5 py-2 ${active ? "bg-mist" : "hover:bg-mist/70"}`}
                     >
                       <span style={{ color: docColor(d.id) }}>
                         <IconFile className="mt-0.5 size-4" />
@@ -207,7 +207,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                     <li key={c.id} className="group relative" onMouseLeave={() => arming && setConfirmChat(null)}>
                       <Link
                         href={href}
-                        className={`block truncate rounded-lg py-1.5 pl-3 pr-9 text-sm ${
+                        className={`block truncate rounded-lg py-1.5 pl-3 pr-9 text-sm pointer-coarse:py-3 pointer-coarse:pr-12 ${
                           pathname === href ? "bg-mist text-ink" : "text-ink-soft hover:bg-mist/70"
                         }`}
                       >
@@ -229,8 +229,8 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                           title={arming ? "Click again to delete" : "Delete conversation"}
                           className={`absolute right-1 top-1/2 -translate-y-1/2 rounded-md text-xs font-medium ${
                             arming
-                              ? "bg-danger px-2 py-1 text-white"
-                              : "grid size-7 place-items-center text-muted opacity-0 hover:bg-paper hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                              ? "tap bg-danger px-2 py-1 text-white pointer-coarse:px-3"
+                              : "grid size-7 place-items-center text-muted opacity-0 hover:bg-paper hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-60"
                           }`}
                         >
                           {arming ? "Delete" : <IconTrash className="size-3.5" />}
@@ -258,7 +258,7 @@ function RailButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-10 place-items-center rounded-lg text-ink-soft hover:bg-mist hover:text-ink"
+      className="tap grid size-10 place-items-center rounded-lg text-ink-soft hover:bg-mist hover:text-ink"
     >
       {children}
     </button>
@@ -275,7 +275,7 @@ function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => voi
         {item.state === "error" ? (
           <span className="mt-0.5 flex items-start justify-between gap-2 text-xs text-danger">
             <span>{item.error}</span>
-            <button onClick={onDismiss} className="shrink-0 underline underline-offset-2">
+            <button onClick={onDismiss} className="tap shrink-0 underline underline-offset-2 pointer-coarse:-my-3 pointer-coarse:px-2">
               Dismiss
             </button>
           </span>

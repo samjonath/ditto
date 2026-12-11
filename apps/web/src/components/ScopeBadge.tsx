@@ -28,7 +28,7 @@ export function ScopeBadge({ scope, documents }: { scope?: QuestionScope; docume
       <button
         type="button"
         aria-label={`${heading}: ${names}`}
-        className="flex items-center rounded-full p-0.5 transition-transform duration-150 hover:scale-105"
+        className="tap flex items-center justify-center rounded-full p-0.5 transition-transform duration-150 hover:scale-105"
       >
         {items.slice(0, MAX_DOTS).map((it, i) => (
           <span

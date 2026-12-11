@@ -102,7 +102,7 @@ function AuthPanel({ mode }: { mode: "login" | "signup" }) {
             {isSignup ? "Already have an account? " : "New here? "}
             <Link
               href={isSignup ? "/login" : "/signup"}
-              className="inline-flex min-h-11 items-center text-cite underline underline-offset-2"
+              className="inline-flex min-h-11 min-w-11 items-center text-cite underline underline-offset-2"
             >
               {isSignup ? "Sign in" : "Create an account"}
             </Link>

@@ -100,7 +100,7 @@ export function DocumentView({ id }: { id: string }) {
                     <li key={q}>
                       <Link
                         href={askHref(doc.id, q)}
-                        className="block rounded-xl border border-rule bg-paper px-4 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-cite hover:bg-cite-soft/40"
+                        className="tap block rounded-xl border border-rule bg-paper px-4 py-2.5 text-[0.95rem] pointer-coarse:py-3 text-ink transition-colors hover:border-cite hover:bg-cite-soft/40"
                       >
                         {q}
                       </Link>
@@ -113,7 +113,7 @@ export function DocumentView({ id }: { id: string }) {
             <section className="mt-8 flex flex-wrap gap-3">
               <Link
                 href={askHref(doc.id)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong"
+                className="tap inline-flex h-10 items-center gap-2 rounded-lg bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong"
               >
                 <IconChat />
                 Ask about this document
@@ -122,7 +122,7 @@ export function DocumentView({ id }: { id: string }) {
                 href={api.fileUrl(doc.id, cur.id)}
                 target="_blank"
                 rel="noopener"
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-rule bg-paper px-4 text-sm text-ink hover:border-cite"
+                className="tap inline-flex h-10 items-center gap-2 rounded-lg border border-rule bg-paper px-4 text-sm text-ink hover:border-cite"
               >
                 <IconExternal />
                 Open original
@@ -160,7 +160,7 @@ export function DocumentView({ id }: { id: string }) {
           <button
             onClick={() => fileInput.current?.click()}
             disabled={uploading}
-            className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg border border-cite/70 bg-cite-soft px-4 text-sm font-medium text-cite hover:bg-cite hover:text-white disabled:opacity-60"
+            className="tap mt-3 inline-flex h-10 items-center gap-2 rounded-lg border border-cite/70 bg-cite-soft px-4 text-sm font-medium text-cite hover:bg-cite hover:text-white disabled:opacity-60"
           >
             <IconUpload />
             {uploading ? "Uploading…" : "Upload new version"}
@@ -172,7 +172,7 @@ export function DocumentView({ id }: { id: string }) {
           {!confirming ? (
             <button
               onClick={() => setConfirming(true)}
-              className="mt-3 h-10 rounded-lg border border-danger/40 bg-paper px-4 text-sm text-danger hover:bg-danger hover:text-white"
+              className="tap mt-3 h-10 rounded-lg border border-danger/40 bg-paper px-4 text-sm text-danger hover:bg-danger hover:text-white"
             >
               Delete document
             </button>
@@ -183,15 +183,15 @@ export function DocumentView({ id }: { id: string }) {
                 conversations that drew on it will be replaced with a note that the source was deleted. This
                 can&rsquo;t be undone.
               </p>
-              <div className="mt-3 flex gap-3">
+              <div className="mt-3 flex flex-wrap gap-3">
                 <button
                   onClick={remove}
                   disabled={busy}
-                  className="h-10 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
+                  className="tap h-10 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
                 >
                   {busy ? "Deleting…" : "Delete permanently"}
                 </button>
-                <button onClick={() => setConfirming(false)} className="text-sm text-muted hover:text-ink">
+                <button onClick={() => setConfirming(false)} className="tap text-sm text-muted hover:text-ink pointer-coarse:px-3">
                   Keep it
                 </button>
               </div>

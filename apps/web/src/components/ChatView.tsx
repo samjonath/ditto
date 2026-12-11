@@ -210,7 +210,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                               setScope([d.id]);
                               void send(q, [d.id]);
                             }}
-                            className="w-full rounded-xl border border-rule bg-paper px-4 py-3 text-left transition-colors hover:border-cite hover:bg-cite-soft/40"
+                            className="tap w-full rounded-xl border border-rule bg-paper px-4 py-3 text-left transition-colors hover:border-cite hover:bg-cite-soft/40"
                           >
                             <span className="block text-[0.95rem] text-ink">{q}</span>
                             <span className="mt-0.5 block text-xs text-muted">From {d.title}</span>
@@ -308,12 +308,12 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
                 }
                 aria-label="Your question"
                 disabled={ready.length === 0}
-                className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed placeholder:text-muted outline-none focus-visible:outline-none disabled:cursor-not-allowed"
+                className="min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[0.97rem] leading-relaxed pointer-coarse:min-h-11 pointer-coarse:text-base placeholder:text-muted outline-none focus-visible:outline-none disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
                 disabled={busy || !input.trim() || ready.length === 0}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong disabled:bg-rule disabled:text-muted"
+                className="tap inline-flex h-10 items-center gap-1.5 rounded-xl bg-cite px-4 text-sm font-medium text-white hover:bg-cite-strong disabled:bg-rule disabled:text-muted"
               >
                 {busy ? "Answering" : "Ask"}
                 {!busy && <IconArrowUp className="size-4" />}

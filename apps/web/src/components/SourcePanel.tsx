@@ -91,7 +91,7 @@ export function SidePanel({ width, maxWidth, docked, onWidthChange, onClose, chi
 }
 
 const iconBtn =
-  "grid size-9 shrink-0 place-items-center rounded-lg border border-rule text-ink-soft hover:border-cite hover:text-ink";
+  "tap grid size-9 shrink-0 place-items-center rounded-lg border border-rule text-ink-soft hover:border-cite hover:text-ink";
 
 function HideButton({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -302,7 +302,7 @@ export function SourcesOverview({
                   <button
                     type="button"
                     onClick={() => onOpen(c)}
-                    className="group/row flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-mist"
+                    className="tap group/row flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-mist pointer-coarse:py-3"
                   >
                     <span
                       className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[0.7rem] font-semibold tabular-nums ${

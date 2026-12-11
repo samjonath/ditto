@@ -31,6 +31,32 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Touch screens: tap targets of at least 44px. `tap` grows the element itself; `tap-hit` keeps an inline
+ * element (a citation marker in running text) at its size and centres an invisible 44px hit area on it.
+ * Both apply only to coarse pointers, so mouse layouts stay exactly as designed.
+ */
+@utility tap {
+  @media (pointer: coarse) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@utility tap-hit {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* In the base layer so utilities like focus:outline-none can turn it off where a component draws its own ring. */
 @layer base {
   :focus-visible {
