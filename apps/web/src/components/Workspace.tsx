@@ -51,6 +51,12 @@ export function useWorkspace(): WorkspaceValue {
 const PROCESSING = new Set(["queued", "parsing", "embedding", "summarizing"]);
 export const isProcessing = (d: DocumentDTO) => !!d.pending && PROCESSING.has(d.pending.status);
 
+/** Height of the visible screen area (less an iOS keyboard), undone for pinch-zoom; null on the server. */
+function visibleHeight(): number | null {
+  const vv = typeof window === "undefined" ? null : window.visualViewport;
+  return vv ? Math.round(vv.height * vv.scale) : null;
+}
+
 const NAV_KEY = "ditto.navCollapsed";
 const WIDTH_KEY = "ditto.sourceWidth";
 
@@ -87,6 +93,16 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     const onResize = () => setViewport(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // The app fills the visible part of the screen. On iOS the keyboard covers the page without resizing it,
+  // so follow the visual viewport (scaled back, so pinch-zoom doesn't shrink the app) to keep the composer above it.
+  const [appHeight, setAppHeight] = useState(visibleHeight);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onVV = () => setAppHeight(visibleHeight());
+    vv.addEventListener("resize", onVV);
+    return () => vv.removeEventListener("resize", onVV);
   }, []);
   const toggleNav = useCallback(() => {
     setNavCollapsed((c) => {
@@ -236,7 +252,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       <ChatStreamsProvider refreshChats={refreshChats}>
-        <div className="flex h-full">
+        <div className="flex h-dvh" style={appHeight ? { height: appHeight } : undefined}>
           <Sidebar
             open={navOpen}
             onClose={() => setNavOpen(false)}

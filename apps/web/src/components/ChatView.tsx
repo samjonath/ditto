@@ -54,6 +54,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   const streamText = stream?.running ? stream.text : "";
   const error = localError ?? stream?.error ?? null;
   const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLFormElement>(null);
   const [composerHeight, setComposerHeight] = useState(160);
   const autoAsked = useRef(false);
@@ -98,6 +99,33 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages.length, streamText, stage]);
+
+  // Keep the end of the conversation in sight while the reader is there: when the view gets shorter (a phone
+  // keyboard opening) or the content or composer grows after the first scroll (the scope picker appears once the
+  // documents load). Scrolling up opts out until they come back down. The empty home screen stays at its top.
+  const hasMessages = useRef(false);
+  useEffect(() => {
+    hasMessages.current = messages.length > 0;
+  }, [messages.length]);
+  useEffect(() => {
+    const el = scroller.current;
+    const content = el?.firstElementChild;
+    if (!el || !content) return;
+    let atEnd = true;
+    const onScroll = () => {
+      atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    };
+    const ro = new ResizeObserver(() => {
+      if (atEnd && hasMessages.current) el.scrollTop = el.scrollHeight;
+    });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    ro.observe(el);
+    ro.observe(content);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
+  }, []);
 
   /** Asks in this chat (creating it first if needed). `documentIds` overrides the selected scope. */
   async function send(question: string, documentIds: string[] = selected) {
@@ -154,7 +182,7 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
 
   return (
     <div className="relative h-full">
-      <div className="h-full overflow-y-auto">
+      <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-[720px] px-5 py-8">
           {empty && (
             <div className="pt-6 sm:pt-14">
