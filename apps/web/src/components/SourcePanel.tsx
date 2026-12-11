@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ApiError, api } from "@/lib/api";
 import { markQuote, remarkEvidence } from "@/lib/highlight";
+import { untrustedMarkdown } from "@/lib/markdown";
 import { sourceKey } from "@/lib/citations";
 import { plainText } from "@/lib/plain";
 import { IconArrowLeft, IconExternal, IconPanelRight } from "./icons";
@@ -226,7 +227,9 @@ export function SourceView({ citation, onClose, onBack }: Props) {
                 : `Page ${citation.page} as read from the file. The exact passage couldn't be located on this page; compare with the original.`}
             </p>
             <div className="prose-answer text-[0.97rem]">
-              <ReactMarkdown remarkPlugins={[remarkGfm, remarkEvidence]}>{marked.markdown}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm, remarkEvidence]} components={untrustedMarkdown}>
+                {marked.markdown}
+              </ReactMarkdown>
             </div>
           </>
         )}

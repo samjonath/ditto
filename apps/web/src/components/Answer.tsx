@@ -6,6 +6,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sourceKey, withCitationLinks } from "@/lib/citations";
 import { docColors } from "@/lib/docColor";
+import { untrustedMarkdown } from "@/lib/markdown";
 import { plainText } from "@/lib/plain";
 import { FadeRow } from "./FadeRow";
 import { IconChevronDown, IconFile, IconSearch } from "./icons";
@@ -13,6 +14,7 @@ import { useWorkspace } from "./Workspace";
 
 function citationComponents(citations: Citation[], open: (c: Citation) => void, active: string | null): Components {
   return {
+    ...untrustedMarkdown,
     a({ href, children }) {
       const m = href?.match(/^#cite-(\d+)$/);
       const c = m ? citations[Number(m[1])] : undefined;
