@@ -126,6 +126,24 @@ async function locatePages(
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+/**
+ * An answer that stops early (the user closed the tab, or the stream failed) is still billed for what
+ * was generated, so the kill switch must count it (D-006). Input tokens come from the stream's
+ * message_start; final output usage only arrives at the end, so it is estimated from the text streamed
+ * so far (about 3.5 characters per token, rounded up to stay on the safe side of the cap).
+ */
+async function recordPartialUsage(
+  userId: string,
+  snapshot: Anthropic.Beta.BetaMessage | undefined,
+  streamedChars: number,
+): Promise<void> {
+  if (!snapshot) return; // the request never started generating
+  const output = Math.max(snapshot.usage.output_tokens, Math.ceil(streamedChars / 3.5));
+  await recordClaudeUsage(userId, MODELS.answer, "answer_partial", { ...snapshot.usage, output_tokens: output }).catch(
+    (err: unknown) => console.error("[answer] could not record partial usage:", err instanceof Error ? err.message : err),
+  );
+}
+
 export interface AnswerResult {
   text: string;
   segments: AnswerSegment[];
@@ -172,6 +190,8 @@ export async function answer(opts: {
   messages.push({ role: "user", content: [...results, { type: "text", text: `${question}${interpreted}${whole}` }] });
 
   let final: Anthropic.Beta.BetaMessage;
+  let snapshot: (() => Anthropic.Beta.BetaMessage | undefined) | undefined;
+  let streamedChars = 0;
   try {
     const stream = anthropic.beta.messages.stream(
       {
@@ -185,9 +205,14 @@ export async function answer(opts: {
       },
       { signal },
     );
-    stream.on("text", (delta) => onDelta(delta));
+    snapshot = () => stream.currentMessage;
+    stream.on("text", (delta) => {
+      streamedChars += delta.length;
+      onDelta(delta);
+    });
     final = await stream.finalMessage();
   } catch (err) {
+    await recordPartialUsage(userId, snapshot?.(), streamedChars);
     throw mapClaudeError(err);
   }
   await recordClaudeUsage(userId, MODELS.answer, "answer", final.usage);
