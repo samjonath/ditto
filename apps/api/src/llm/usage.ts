@@ -1,6 +1,6 @@
 import { config } from "../config.js";
 import { q, q1 } from "../db/client.js";
-import { atCapacity, tooMany } from "../lib/errors.js";
+import { HttpError, atCapacity, tooMany } from "../lib/errors.js";
 import { PRICING } from "./models.js";
 
 type Vendor = "anthropic" | "voyage";
@@ -56,6 +56,48 @@ export async function assertCapacity(vendor: Vendor, model?: string): Promise<vo
     if (Number(row?.month ?? 0) >= config.ANTHROPIC_MONTHLY_USD_CAP) throw atCapacity();
     if (Number(row?.day ?? 0) >= config.ANTHROPIC_DAILY_USD_CAP) throw atCapacity();
   }
+}
+
+/**
+ * Per-user spend cooldown (D-024). Counts the user's Anthropic spend over the last hour and day; when
+ * either is at its cap, refuses with the time the window frees up (when enough of the oldest spend
+ * ages out). Keeps one user from using up the global daily cap that everyone shares.
+ */
+export async function assertUserSpend(userId: string): Promise<void> {
+  const windows = [
+    { interval: "1 hour", cap: config.USER_HOURLY_USD_CAP },
+    { interval: "1 day", cap: config.USER_DAILY_USD_CAP },
+  ];
+  let freeAt: Date | null = null;
+  for (const w of windows) {
+    const row = await q1<{ total: string; free_at: Date | null }>(
+      `WITH ev AS (
+         SELECT created_at, cost_usd FROM usage_events
+         WHERE user_id = $1 AND vendor = 'anthropic' AND created_at > now() - $2::interval
+       ),
+       run AS (
+         SELECT created_at, sum(cost_usd) OVER (ORDER BY created_at ROWS UNBOUNDED PRECEDING) AS upto FROM ev
+       )
+       SELECT (SELECT coalesce(sum(cost_usd), 0) FROM ev) AS total,
+              (SELECT min(created_at) FROM run WHERE (SELECT sum(cost_usd) FROM ev) - upto < $3) + $2::interval AS free_at`,
+      [userId, w.interval, w.cap],
+    );
+    if (Number(row?.total ?? 0) >= w.cap && row?.free_at && (!freeAt || row.free_at > freeAt)) freeAt = row.free_at;
+  }
+  if (freeAt) {
+    throw new HttpError(
+      429,
+      "cooldown",
+      `You've reached your usage limit for now. You can continue ${untilText(freeAt)}.`,
+    );
+  }
+}
+
+function untilText(at: Date): string {
+  const min = Math.max(1, Math.ceil((at.getTime() - Date.now()) / 60_000));
+  if (min < 60) return `in about ${min} minute${min === 1 ? "" : "s"}`;
+  const h = Math.round(min / 60);
+  return `in about ${h} hour${h === 1 ? "" : "s"}`;
 }
 
 /** Per-user daily question quota. */

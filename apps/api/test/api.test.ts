@@ -416,3 +416,41 @@ describe("abuse and cost limits (D-023)", () => {
     expect(res.body.error.message).toContain(`${config.MAX_FILE_MB} MB`);
   });
 });
+
+describe("per-user spend cooldown (D-024)", () => {
+  it("pauses one user at the hourly cap, then the daily cap, and says when they can continue", async () => {
+    const ivan = await signup("ivan@example.com");
+    const [user] = await q<{ id: string }>("SELECT id FROM users WHERE email = 'ivan@example.com'");
+    const spend = (usd: number, ago: string) =>
+      q(
+        `INSERT INTO usage_events (user_id, vendor, model, kind, input_tokens, cost_usd, created_at)
+         VALUES ($1, 'anthropic', 'claude-sonnet-5-5', 'answer', 1, $2, now() - $3::interval)`,
+        [user!.id, usd, ago],
+      );
+
+    // Hourly: spent the hourly cap 10 minutes ago -> free again in about 50 minutes.
+    await spend(config.USER_HOURLY_USD_CAP, "10 minutes");
+    let res = (await askQ(ivan, "What is the monthly rent?")).res;
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe("cooldown");
+    expect(res.body.error.message).toMatch(/in about (49|50) minutes/);
+    // Uploads are paused too (they spend on transcription and summaries).
+    const up = await ivan.post("/api/documents").attach("file", Buffer.from("A note."), "note.txt");
+    expect(up.status).toBe(429);
+
+    // An hour later the hourly window is clear and the user can ask again.
+    await q("UPDATE usage_events SET created_at = created_at - interval '1 hour' WHERE user_id = $1", [user!.id]);
+    expect((await askQ(ivan, "What is the monthly rent?")).res.status).toBe(200);
+
+    // Daily: the rest of the daily cap spent 3h ago is the oldest spend; once it ages out (in 21h)
+    // the day's total drops back under the cap.
+    await spend(config.USER_DAILY_USD_CAP - config.USER_HOURLY_USD_CAP, "3 hours");
+    res = (await askQ(ivan, "What is the monthly rent?")).res;
+    expect(res.status).toBe(429);
+    expect(res.body.error.message).toMatch(/in about 21 hours/);
+
+    // Other users are unaffected.
+    const judy = await signup("judy@example.com");
+    expect((await askQ(judy, "What is the monthly rent?")).res.status).toBe(200);
+  });
+});

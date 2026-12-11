@@ -4,7 +4,7 @@ import { z } from "zod";
 import { uid } from "../auth/sessions.js";
 import { q, q1 } from "../db/client.js";
 import { HttpError, notFound } from "../lib/errors.js";
-import { assertCapacity, assertQuestionQuota } from "../llm/usage.js";
+import { assertCapacity, assertQuestionQuota, assertUserSpend } from "../llm/usage.js";
 import { MODELS } from "../llm/models.js";
 import { answer, standaloneQuestion, type HistoryTurn } from "./answer.js";
 import { retrieve, selectPassages, type RetrievedChunk } from "./retrieve.js";
@@ -121,6 +121,7 @@ chatsRouter.post("/:id/messages", async (req, res) => {
 
   // All checks happen before the stream opens, so failures are normal JSON errors.
   await assertQuestionQuota(userId);
+  await assertUserSpend(userId);
   await assertCapacity("anthropic");
   await assertCapacity("voyage", MODELS.embed);
   await assertCapacity("voyage", MODELS.rerank);

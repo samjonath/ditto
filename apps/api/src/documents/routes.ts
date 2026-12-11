@@ -7,7 +7,7 @@ import { uid } from "../auth/sessions.js";
 import { config } from "../config.js";
 import { q, q1, tx } from "../db/client.js";
 import { HttpError, badRequest, notFound } from "../lib/errors.js";
-import { assertCapacity, assertUploadQuota } from "../llm/usage.js";
+import { assertCapacity, assertUploadQuota, assertUserSpend } from "../llm/usage.js";
 import { MODELS } from "../llm/models.js";
 import { countPages, detectKind } from "../ingest/pdf.js";
 
@@ -128,6 +128,7 @@ documentsRouter.post("/", upload.single("file"), async (req, res) => {
     throw badRequest(`This file has ${pageCount} pages; the limit is ${config.MAX_PAGES}.`);
   }
   await assertUploadQuota(userId, pageCount, documentId === null);
+  await assertUserSpend(userId);
   await assertCapacity("voyage", MODELS.embed);
   await assertCapacity("anthropic");
 

@@ -34,6 +34,12 @@ const EnvSchema = z.object({
   ANTHROPIC_MONTHLY_USD_CAP: z.coerce.number().positive().default(30),
   /** Spend across all users in the last 24h, so one abuser can't burn the month's cap in a day. */
   ANTHROPIC_DAILY_USD_CAP: z.coerce.number().positive().default(5),
+  /**
+   * Per-user Anthropic spend (D-024): a daily share of the global cap, plus an hourly cooldown
+   * against bursts. Average answer ~$0.016, worst ~$0.085 (whole-document read).
+   */
+  USER_DAILY_USD_CAP: z.coerce.number().positive().default(1),
+  USER_HOURLY_USD_CAP: z.coerce.number().positive().default(0.4),
 
   /** Minimum rerank relevance score for the best passage; below it we abstain (D-011). */
   RERANK_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.35),
