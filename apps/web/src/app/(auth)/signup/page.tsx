@@ -1,7 +1,7 @@
-import { AuthForm } from "@/components/AuthForm";
+import { AuthScreen } from "@/components/AuthScreen";
 
 export const metadata = { title: "Create account · ditto" };
 
 export default function SignupPage() {
-  return <AuthForm mode="signup" />;
+  return <AuthScreen mode="signup" />;
 }
