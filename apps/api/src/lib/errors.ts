@@ -1,5 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import multer from "multer";
 import { ZodError } from "zod";
+import { config } from "../config.js";
 
 /** An error whose message is safe to show to the user. */
 export class HttpError extends Error {
@@ -24,6 +26,16 @@ export const notFoundHandler: RequestHandler = (_req, _res, next) => next(notFou
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    return;
+  }
+  if (err instanceof multer.MulterError) {
+    const tooBig = err.code === "LIMIT_FILE_SIZE";
+    res.status(tooBig ? 413 : 400).json({
+      error: {
+        code: tooBig ? "file_too_large" : "bad_upload",
+        message: tooBig ? `This file is larger than ${config.MAX_FILE_MB} MB.` : "Upload one file in the `file` field.",
+      },
+    });
     return;
   }
   if (err instanceof ZodError) {

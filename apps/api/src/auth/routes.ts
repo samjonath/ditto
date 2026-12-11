@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { config } from "../config.js";
 import { q, q1 } from "../db/client.js";
 import { HttpError } from "../lib/errors.js";
 import {
@@ -28,9 +29,22 @@ const authLimiter = rateLimit({
   message: { error: { code: "rate_limited", message: "Too many attempts. Try again in a few minutes." } },
 });
 
+/**
+ * Accounts per IP per day. Without it, per-user quotas can be dodged by signing up again (D-023).
+ * The limit is read per request so tests can change it.
+ */
+const signupLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: () => config.SIGNUPS_PER_IP_PER_DAY,
+  skipFailedRequests: true, // a taken email or a short password doesn't use up the allowance
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: { code: "rate_limited", message: "Too many new accounts from this network today. Try again tomorrow." } },
+});
+
 export const authRouter = Router();
 
-authRouter.post("/signup", authLimiter, async (req, res) => {
+authRouter.post("/signup", authLimiter, signupLimiter, async (req, res) => {
   const { email, password } = Credentials.parse(req.body);
   const passwordHash = await hashPassword(password);
   const user = await q1<{ id: string }>(

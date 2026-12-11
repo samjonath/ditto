@@ -48,7 +48,16 @@ export function createApp() {
     message: { error: { code: "rate_limited", message: "You're asking questions too quickly. Wait a moment." } },
   });
 
+  // Uploads are buffered in memory (up to MAX_FILE_MB each), so a burst could exhaust a small box.
+  const uploadLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    limit: () => config.UPLOADS_PER_10_MIN,
+    keyGenerator: (req) => req.user?.id ?? "anon",
+    message: { error: { code: "rate_limited", message: "You're uploading too quickly. Wait a few minutes." } },
+  });
+
   app.use("/api/auth", authRouter);
+  app.post("/api/documents", requireUser, uploadLimiter);
   app.use("/api/documents", requireUser, documentsRouter);
   app.post("/api/chats/:id/messages", requireUser, askLimiter);
   app.use("/api/chats", requireUser, chatsRouter);

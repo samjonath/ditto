@@ -9,6 +9,8 @@ export default defineConfig({
       VOYAGE_API_KEY: "test-key",
       NODE_ENV: "test",
       RUN_WORKER: "false",
+      // The suite signs up many users from one IP; the limit itself is tested by lowering it.
+      SIGNUPS_PER_IP_PER_DAY: "1000",
     },
     fileParallelism: false,
     globalSetup: process.env.SKIP_DB_TESTS ? [] : ["./test/global-setup.ts"],

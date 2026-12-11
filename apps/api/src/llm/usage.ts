@@ -46,11 +46,15 @@ export async function assertCapacity(vendor: Vendor, model?: string): Promise<vo
     );
     if (Number(row?.tokens ?? 0) >= config.VOYAGE_MONTHLY_TOKEN_CAP) throw atCapacity();
   } else {
-    const row = await q1<{ usd: string }>(
-      `SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM usage_events
-       WHERE vendor = 'anthropic' AND created_at >= date_trunc('month', now())`,
+    // Month = this calendar month; day = the last 24h, which on the 1st reaches into last month.
+    const row = await q1<{ month: string; day: string }>(
+      `SELECT COALESCE(SUM(cost_usd) FILTER (WHERE created_at >= date_trunc('month', now())), 0) AS month,
+              COALESCE(SUM(cost_usd) FILTER (WHERE created_at > now() - interval '1 day'), 0) AS day
+       FROM usage_events
+       WHERE vendor = 'anthropic' AND created_at >= least(date_trunc('month', now()), now() - interval '1 day')`,
     );
-    if (Number(row?.usd ?? 0) >= config.ANTHROPIC_MONTHLY_USD_CAP) throw atCapacity();
+    if (Number(row?.month ?? 0) >= config.ANTHROPIC_MONTHLY_USD_CAP) throw atCapacity();
+    if (Number(row?.day ?? 0) >= config.ANTHROPIC_DAILY_USD_CAP) throw atCapacity();
   }
 }
 

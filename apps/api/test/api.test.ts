@@ -360,3 +360,59 @@ describe("small documents and follow-ups (D-018)", () => {
     expect(events(again.text).find((e) => e.type === "done")!.message.payload.searchedFor).toBeUndefined();
   });
 });
+
+describe("abuse and cost limits (D-023)", () => {
+  it("stops answering once all users together pass the daily spend cap", async () => {
+    const erin = await signup("erin@example.com");
+    const [row] = await q<{ id: string }>(
+      `INSERT INTO usage_events (vendor, model, kind, input_tokens, cost_usd)
+       VALUES ('anthropic', 'claude-sonnet-5-5', 'answer', 1, $1) RETURNING id`,
+      [config.ANTHROPIC_DAILY_USD_CAP],
+    );
+    try {
+      const { res } = await askQ(erin, "What is the monthly rent?");
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe("at_capacity");
+      // Spend older than 24h no longer counts toward the daily cap.
+      await q("UPDATE usage_events SET created_at = now() - interval '25 hours' WHERE id = $1", [row!.id]);
+      expect((await askQ(erin, "What is the monthly rent?")).res.status).toBe(200);
+    } finally {
+      await q("DELETE FROM usage_events WHERE id = $1", [row!.id]);
+    }
+  });
+
+  it("limits new accounts per IP, counting only accounts actually created", async () => {
+    const before = config.SIGNUPS_PER_IP_PER_DAY;
+    config.SIGNUPS_PER_IP_PER_DAY = 1; // this IP has already created several accounts in this run
+    try {
+      const res = await request(app).post("/api/auth/signup").send({ email: "frank@example.com", password: "correct horse battery" });
+      expect(res.status).toBe(429);
+      expect(res.body.error.code).toBe("rate_limited");
+    } finally {
+      config.SIGNUPS_PER_IP_PER_DAY = before;
+    }
+  });
+
+  it("limits uploads per user", async () => {
+    const gina = await signup("gina@example.com");
+    const before = config.UPLOADS_PER_10_MIN;
+    config.UPLOADS_PER_10_MIN = 1;
+    try {
+      await gina.post("/api/documents").attach("file", Buffer.from("First note."), "one.txt").expect(201);
+      const second = await gina.post("/api/documents").attach("file", Buffer.from("Second note."), "two.txt");
+      expect(second.status).toBe(429);
+      expect(second.body.error.code).toBe("rate_limited");
+    } finally {
+      config.UPLOADS_PER_10_MIN = before;
+    }
+  });
+
+  it("answers an oversized upload with 413 and a readable message", async () => {
+    const hana = await signup("hana@example.com");
+    const big = Buffer.alloc(config.MAX_FILE_MB * 1024 * 1024 + 1, "a");
+    const res = await hana.post("/api/documents").attach("file", big, "big.txt");
+    expect(res.status).toBe(413);
+    expect(res.body.error.code).toBe("file_too_large");
+    expect(res.body.error.message).toContain(`${config.MAX_FILE_MB} MB`);
+  });
+});

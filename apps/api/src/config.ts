@@ -24,10 +24,16 @@ const EnvSchema = z.object({
   MAX_DOCS_PER_USER: z.coerce.number().int().positive().default(25),
   USER_DAILY_PAGES: z.coerce.number().int().positive().default(600),
   USER_DAILY_QUESTIONS: z.coerce.number().int().positive().default(100),
+  /** New accounts per client IP per 24h. Per-user quotas mean little if accounts are free to mint. */
+  SIGNUPS_PER_IP_PER_DAY: z.coerce.number().int().positive().default(10),
+  /** Uploads (new documents and new versions) per user per 10 minutes. Each one is held in memory. */
+  UPLOADS_PER_10_MIN: z.coerce.number().int().positive().default(10),
 
   // Global kill switches (D-006). Voyage gives 200M free tokens per model; stop well before.
   VOYAGE_MONTHLY_TOKEN_CAP: z.coerce.number().int().positive().default(100_000_000),
   ANTHROPIC_MONTHLY_USD_CAP: z.coerce.number().positive().default(30),
+  /** Spend across all users in the last 24h, so one abuser can't burn the month's cap in a day. */
+  ANTHROPIC_DAILY_USD_CAP: z.coerce.number().positive().default(5),
 
   /** Minimum rerank relevance score for the best passage; below it we abstain (D-011). */
   RERANK_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.35),
