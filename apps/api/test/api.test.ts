@@ -454,3 +454,39 @@ describe("per-user spend cooldown (D-024)", () => {
     expect((await askQ(judy, "What is the monthly rent?")).res.status).toBe(200);
   });
 });
+
+describe("deployed behind the web app's proxy (D-025)", () => {
+  const SECRET = "s".repeat(40);
+  const proxied = (ip: string) => ({ "x-origin-secret": SECRET, "x-real-ip": ip });
+  const pk = (res: request.Response) => /pk=:([^:]+):/.exec(String(res.headers["ratelimit-policy"]))?.[1];
+
+  it("refuses direct calls, allows the health check, and keys rate limits by the visitor's IP", async () => {
+    config.ORIGIN_SECRET = SECRET;
+    try {
+      // Direct (no secret, or a wrong one): refused before any route or limiter runs.
+      expect((await request(app).get("/api/auth/me")).status).toBe(403);
+      const wrong = await request(app).get("/api/auth/me").set("x-origin-secret", "x".repeat(40));
+      expect(wrong.body.error.code).toBe("direct_access");
+      // Render's health check and the keep-alive pinger call directly.
+      await request(app).get("/api/health").expect(200);
+
+      // Through the proxy: the limiter key follows x-real-ip, not the socket address.
+      const a1 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7"));
+      const a2 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7"));
+      const b = await request(app).get("/api/auth/me").set(proxied("198.51.100.9"));
+      expect(a1.status).toBe(401); // reached the route
+      expect(pk(a1)).toBe(pk(a2));
+      expect(pk(a1)).not.toBe(pk(b));
+      // A forged X-Forwarded-For changes nothing.
+      const forged = await request(app).get("/api/auth/me").set(proxied("203.0.113.7")).set("X-Forwarded-For", "1.2.3.4");
+      expect(pk(forged)).toBe(pk(a1));
+    } finally {
+      config.ORIGIN_SECRET = undefined;
+    }
+  });
+
+  it("marks API responses as not cacheable", async () => {
+    const res = await request(app).get("/api/health");
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+});

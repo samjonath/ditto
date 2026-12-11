@@ -15,8 +15,13 @@ const EnvSchema = z.object({
   /** Comma-separated list of browser origins allowed to call the API (Origin check / CSRF). */
   WEB_ORIGIN: z.string().default("http://localhost:3000"),
   SESSION_COOKIE_SECURE: bool.default(false),
-  /** Number of reverse proxies in front of the API (Vercel + Render = 2). */
+  /** Number of reverse proxies in front of the API. Only used when ORIGIN_SECRET is unset (local). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /**
+   * Shared with the web app's Vercel proxy, which sends it on every request (D-025). When set, the API
+   * refuses requests without it and takes the visitor's IP from x-real-ip. Unset locally.
+   */
+  ORIGIN_SECRET: z.string().min(32).optional(),
 
   // Per-user quotas (D-006)
   MAX_FILE_MB: z.coerce.number().positive().default(20),

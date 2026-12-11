@@ -4,6 +4,7 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { q, q1 } from "../db/client.js";
 import { HttpError } from "../lib/errors.js";
+import { ipKey } from "../lib/origin.js";
 import {
   SESSION_COOKIE,
   cookieOptions,
@@ -24,6 +25,7 @@ const Credentials = z.object({
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  keyGenerator: ipKey,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: { code: "rate_limited", message: "Too many attempts. Try again in a few minutes." } },
@@ -36,6 +38,7 @@ const authLimiter = rateLimit({
 const signupLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,
   limit: () => config.SIGNUPS_PER_IP_PER_DAY,
+  keyGenerator: ipKey,
   skipFailedRequests: true, // a taken email or a short password doesn't use up the allowance
   standardHeaders: "draft-8",
   legacyHeaders: false,

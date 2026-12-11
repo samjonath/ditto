@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 /**
  * The browser only ever talks to this origin. /api/* is proxied to the Express API so the
  * session cookie is first-party (ARCHITECTURE.md › Deployment). API_URL is read at build time.
+ * On Vercel, vercel.json's route handles /api/* first: it also adds the x-origin-secret header the
+ * deployed API requires (D-025). This rewrite serves docker compose and `pnpm dev`.
  */
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 

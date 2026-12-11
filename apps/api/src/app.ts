@@ -9,6 +9,7 @@ import { allowedOrigins, config } from "./config.js";
 import { q } from "./db/client.js";
 import { documentsRouter } from "./documents/routes.js";
 import { HttpError, errorHandler, notFoundHandler } from "./lib/errors.js";
+import { ipKey, requireOrigin } from "./lib/origin.js";
 
 /**
  * CSRF defence in depth: the session cookie is SameSite=Lax, and state-changing requests
@@ -29,10 +30,17 @@ export function createApp() {
   app.set("trust proxy", config.TRUST_PROXY);
   app.use(helmet());
   app.use(cookieParser());
+  // Before anything else: direct calls that bypass the web app's proxy are refused (D-025).
+  app.use(requireOrigin);
+  // Every response is per-user data. Vercel caches external rewrites that allow it, so forbid it by default.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use(express.json({ limit: "100kb" }));
   app.use(
     "/api",
-    rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }),
+    rateLimit({ windowMs: 60_000, limit: 300, keyGenerator: ipKey, standardHeaders: "draft-8", legacyHeaders: false }),
   );
   app.use("/api", checkOrigin);
 
