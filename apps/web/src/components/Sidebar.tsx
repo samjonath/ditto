@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { api, formatBytes } from "@/lib/api";
 import { docColors } from "@/lib/docColor";
 import { AccountMenu } from "./AccountMenu";
+import { useChatStreams } from "./ChatStreams";
 import { IconFile, IconPanelLeft, IconPlus, IconTrash, IconUpload, IconX } from "./icons";
 import { Logo, LogoMark } from "./Logo";
 import { ProgressBar, StatusLine } from "./StatusLine";
@@ -22,6 +23,7 @@ interface Props {
 
 export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
   const { user, documents, chats, uploads, uploadFiles, dismissUpload, refreshChats } = useWorkspace();
+  const { streams } = useChatStreams();
   const router = useRouter();
   const pathname = usePathname();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -200,6 +202,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                 {chats.map((c) => {
                   const href = `/chat/${c.id}`;
                   const arming = confirmChat === c.id;
+                  const answering = !!streams[c.id]?.running;
                   return (
                     <li key={c.id} className="group relative" onMouseLeave={() => arming && setConfirmChat(null)}>
                       <Link
@@ -210,19 +213,29 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
                       >
                         {c.title}
                       </Link>
-                      <button
-                        onClick={() => (arming ? void deleteChat(c.id) : setConfirmChat(c.id))}
-                        onBlur={() => arming && setConfirmChat(null)}
-                        aria-label={arming ? `Confirm: delete conversation "${c.title}"` : `Delete conversation "${c.title}"`}
-                        title={arming ? "Click again to delete" : "Delete conversation"}
-                        className={`absolute right-1 top-1/2 -translate-y-1/2 rounded-md text-xs font-medium ${
-                          arming
-                            ? "bg-danger px-2 py-1 text-white"
-                            : "grid size-7 place-items-center text-muted opacity-0 hover:bg-paper hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                        }`}
-                      >
-                        {arming ? "Delete" : <IconTrash className="size-3.5" />}
-                      </button>
+                      {answering ? (
+                        // While an answer runs, a spinner takes the delete button's place.
+                        <span
+                          role="status"
+                          aria-label={`Answering: ${c.title}`}
+                          title="Writing an answer…"
+                          className="absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-cite/25 border-t-cite"
+                        />
+                      ) : (
+                        <button
+                          onClick={() => (arming ? void deleteChat(c.id) : setConfirmChat(c.id))}
+                          onBlur={() => arming && setConfirmChat(null)}
+                          aria-label={arming ? `Confirm: delete conversation "${c.title}"` : `Delete conversation "${c.title}"`}
+                          title={arming ? "Click again to delete" : "Delete conversation"}
+                          className={`absolute right-1 top-1/2 -translate-y-1/2 rounded-md text-xs font-medium ${
+                            arming
+                              ? "bg-danger px-2 py-1 text-white"
+                              : "grid size-7 place-items-center text-muted opacity-0 hover:bg-paper hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                          }`}
+                        >
+                          {arming ? "Delete" : <IconTrash className="size-3.5" />}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
