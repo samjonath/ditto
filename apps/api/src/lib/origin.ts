@@ -9,9 +9,11 @@ import { HttpError } from "./errors.js";
  * Deployed, the browser reaches the API only through the web app's Vercel proxy (D-025). Render sits
  * behind Cloudflare and its own load balancers, so req.ip is a rotating proxy address, and anyone can
  * call the Render URL directly with a forged X-Forwarded-For. Vercel adds a secret header to every
- * proxied request and puts the visitor's address in x-real-ip, so when ORIGIN_SECRET is set:
+ * proxied request and overwrites X-Forwarded-For with the visitor's address (the proxies after it only
+ * append), so when ORIGIN_SECRET is set:
  *   - requests without the secret are refused (except the health check, for Render and the pinger);
- *   - per-IP rate limits use x-real-ip.
+ *   - per-IP rate limits use the leftmost X-Forwarded-For entry, which only Vercel can have set.
+ * x-real-ip is not used first: on the live deploy it rotated, i.e. something after Vercel rewrites it.
  * Locally (docker compose, pnpm dev) ORIGIN_SECRET is unset and req.ip is used as before.
  */
 const SECRET_HEADER = "x-origin-secret";
@@ -30,9 +32,12 @@ export const requireOrigin: RequestHandler = (req, _res, next) => {
   next(new HttpError(403, "direct_access", "Use the web app to access this service."));
 };
 
-/** The visitor's IP: Vercel's x-real-ip when the request came through the proxy, else req.ip. */
+/** The visitor's IP: set by Vercel when the request came through the proxy, else req.ip. */
 export function clientIp(req: Request): string {
   if (config.ORIGIN_SECRET && hasSecret(req)) {
+    const xff = req.headers["x-forwarded-for"];
+    const first = (Array.isArray(xff) ? xff[0] : xff)?.split(",")[0]?.trim();
+    if (first && isIP(first)) return first;
     const real = req.headers["x-real-ip"];
     if (typeof real === "string" && isIP(real.trim())) return real.trim();
   }

@@ -457,7 +457,13 @@ describe("per-user spend cooldown (D-024)", () => {
 
 describe("deployed behind the web app's proxy (D-025)", () => {
   const SECRET = "s".repeat(40);
-  const proxied = (ip: string) => ({ "x-origin-secret": SECRET, "x-real-ip": ip });
+  // As on the live deploy: Vercel puts the visitor first in X-Forwarded-For, the proxies after it append
+  // their own (rotating) addresses, and something rewrites x-real-ip.
+  const proxied = (ip: string, hops = "10.0.0.1") => ({
+    "x-origin-secret": SECRET,
+    "x-forwarded-for": `${ip}, ${hops}`,
+    "x-real-ip": hops.split(",")[0]!,
+  });
   const pk = (res: request.Response) => /pk=:([^:]+):/.exec(String(res.headers["ratelimit-policy"]))?.[1];
 
   it("refuses direct calls, allows the health check, and keys rate limits by the visitor's IP", async () => {
@@ -470,16 +476,16 @@ describe("deployed behind the web app's proxy (D-025)", () => {
       // Render's health check and the keep-alive pinger call directly.
       await request(app).get("/api/health").expect(200);
 
-      // Through the proxy: the limiter key follows x-real-ip, not the socket address.
-      const a1 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7"));
-      const a2 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7"));
-      const b = await request(app).get("/api/auth/me").set(proxied("198.51.100.9"));
+      // Through the proxy: the limiter key follows the visitor, whatever the proxy hops after Vercel are.
+      const a1 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7", "10.0.0.1"));
+      const a2 = await request(app).get("/api/auth/me").set(proxied("203.0.113.7", "10.0.0.2, 172.16.0.9"));
+      const b = await request(app).get("/api/auth/me").set(proxied("198.51.100.9", "10.0.0.1"));
       expect(a1.status).toBe(401); // reached the route
       expect(pk(a1)).toBe(pk(a2));
       expect(pk(a1)).not.toBe(pk(b));
-      // A forged X-Forwarded-For changes nothing.
-      const forged = await request(app).get("/api/auth/me").set(proxied("203.0.113.7")).set("X-Forwarded-For", "1.2.3.4");
-      expect(pk(forged)).toBe(pk(a1));
+      // Without the secret, the same headers are not trusted (and the request is refused anyway).
+      const noSecret = await request(app).get("/api/auth/me").set("x-forwarded-for", "203.0.113.7");
+      expect(noSecret.status).toBe(403);
     } finally {
       config.ORIGIN_SECRET = undefined;
     }
