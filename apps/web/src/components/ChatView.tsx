@@ -2,6 +2,7 @@
 
 import type { AssistantPayload, MessageDTO } from "@app/shared";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { AssistantMessage, StreamingAnswer } from "./Answer";
@@ -27,7 +28,8 @@ interface Props {
 export function ChatView({ chatId: initialChatId, initialQuestion, initialScope }: Props) {
   const { documents, refreshChats, setChatSources } = useWorkspace();
   const { streams, startAsk } = useChatStreams();
-  const [chatId, setChatId] = useState(initialChatId);
+  const router = useRouter();
+  const chatId = initialChatId;
   // The answer stream lives in the workspace, so it survives leaving and reopening this chat.
   const stream = chatId ? streams[chatId] : undefined;
   const [serverMessages, setServerMessages] = useState<MessageDTO[]>([]);
@@ -102,30 +104,34 @@ export function ChatView({ chatId: initialChatId, initialQuestion, initialScope 
     const content = question.trim();
     if (!content || busy) return;
     setLocalError(null);
-    let id = chatId;
-    if (!id) {
+    if (!chatId) {
       setCreating(true);
+      let id: string;
       try {
         id = (await api.createChat()).chat.id;
       } catch (err) {
+        setCreating(false);
         setLocalError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try asking again.");
         return;
-      } finally {
-        setCreating(false);
       }
-      setChatId(id);
-      window.history.replaceState(null, "", `/chat/${id}`);
+      setInput("");
+      startAsk(id, content, documentIds);
       void refreshChats().catch(() => {});
+      // Open the chat's own page. Its view picks the running answer up from the stream store.
+      // (Rewriting the URL in place used to re-key this view, which dropped the question and its scope.)
+      router.replace(`/chat/${id}`);
+      return;
     }
     setInput("");
-    startAsk(id, content, documentIds);
+    startAsk(chatId, content, documentIds);
   }
 
   // Questions started from a document page (?q=...) are asked once on arrival.
   useEffect(() => {
     if (initialQuestion && !autoAsked.current && !initialChatId) {
       autoAsked.current = true;
-      void send(initialQuestion);
+      // Pass the scope explicitly: the document list may not have loaded yet on arrival.
+      void send(initialQuestion, initialScope ? [initialScope] : []);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
