@@ -4,6 +4,8 @@ Chat with your own documents. Sign up, upload PDFs or text files, and ask questi
 
 **Live:** https://ditto-nu-eight.vercel.app (any email works; the free API host can take up to a minute to wake up)
 
+**Demo video:** https://drive.google.com/file/d/1dn9HqrIwH49gBUTJWIct2WD6KtseYQV4/view?usp=sharing
+
 ## How to run it
 
 ```bash
