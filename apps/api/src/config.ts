@@ -29,6 +29,8 @@ const EnvSchema = z.object({
   MAX_DOCS_PER_USER: z.coerce.number().int().positive().default(25),
   USER_DAILY_PAGES: z.coerce.number().int().positive().default(600),
   USER_DAILY_QUESTIONS: z.coerce.number().int().positive().default(100),
+  /** Off switch for new accounts, e.g. if the public demo is abused. Existing accounts still sign in. */
+  SIGNUPS_ENABLED: bool.default(true),
   /** New accounts per client IP per 24h. Per-user quotas mean little if accounts are free to mint. */
   SIGNUPS_PER_IP_PER_DAY: z.coerce.number().int().positive().default(10),
   /** Uploads (new documents and new versions) per user per 10 minutes. Each one is held in memory. */

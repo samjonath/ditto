@@ -47,7 +47,13 @@ const signupLimiter = rateLimit({
 
 export const authRouter = Router();
 
-authRouter.post("/signup", authLimiter, signupLimiter, async (req, res) => {
+/** Read per request so the switch can be flipped in tests. */
+function requireSignupsOpen(_req: unknown, _res: unknown, next: () => void) {
+  if (!config.SIGNUPS_ENABLED) throw new HttpError(403, "signups_closed", "New sign-ups are paused right now.");
+  next();
+}
+
+authRouter.post("/signup", requireSignupsOpen, authLimiter, signupLimiter, async (req, res) => {
   const { email, password } = Credentials.parse(req.body);
   const passwordHash = await hashPassword(password);
   const user = await q1<{ id: string }>(

@@ -393,6 +393,19 @@ describe("abuse and cost limits (D-023)", () => {
     }
   });
 
+  it("refuses new accounts when sign-ups are switched off, and still lets existing users sign in", async () => {
+    config.SIGNUPS_ENABLED = false;
+    try {
+      const res = await request(app).post("/api/auth/signup").send({ email: "grace@example.com", password: "correct horse battery" });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("signups_closed");
+      const login = await request(app).post("/api/auth/login").send({ email: "alice@example.com", password: "correct horse battery" });
+      expect(login.status).toBe(200);
+    } finally {
+      config.SIGNUPS_ENABLED = true;
+    }
+  });
+
   it("limits uploads per user", async () => {
     const gina = await signup("gina@example.com");
     const before = config.UPLOADS_PER_10_MIN;
