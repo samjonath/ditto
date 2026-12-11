@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, formatBytes } from "@/lib/api";
 import { docColors } from "@/lib/docColor";
 import { AccountMenu } from "./AccountMenu";
@@ -41,6 +41,17 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
 
   const pick = () => fileInput.current?.click();
 
+  // The drawer (below lg): focus its close button when it opens, and close it with Escape.
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    // An Escape that a menu inside the drawer already handled (and prevented) closes only that menu.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   async function signOut() {
     await api.logout().catch(() => {});
     router.replace("/login");
@@ -61,7 +72,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
         }}
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] shrink-0 flex-col border-r border-rule bg-paper transition-[transform,width] duration-200 lg:relative lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] max-w-[85vw] shrink-0 flex-col border-r border-rule bg-paper transition-[transform,width] duration-200 lg:relative lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:w-16" : ""}`}
         onDragOver={(e) => {
@@ -129,6 +140,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: Props) {
               <IconPanelLeft open className="size-[18px]" />
             </button>
             <button
+              ref={closeButton}
               onClick={onClose}
               aria-label="Close menu"
               className="tap ml-auto grid size-9 place-items-center rounded-lg text-muted hover:bg-mist lg:hidden"

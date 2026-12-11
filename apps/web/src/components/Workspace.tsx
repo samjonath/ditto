@@ -156,6 +156,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   }
 
   const closePanel = useCallback(() => setSourceOpen(false), []);
+  const closeNav = useCallback(() => setNavOpen(false), []);
   const activeSource = source && sourceOpen ? sourceKey(source) : null;
   const openSource = useCallback((c: Citation) => {
     setSource(c);
@@ -242,7 +243,13 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   // The source panel sits beside the chat on wide screens (xl) and over it on smaller ones.
   const docked = viewport >= 1280;
   const navWidth = viewport >= 1024 ? (navCollapsed ? 64 : 272) : 0;
-  const maxSource = docked ? Math.max(SOURCE_MIN, Math.min(880, viewport - navWidth - CHAT_MIN)) : viewport - 24;
+  // On phones the panel covers the whole screen; on tablets it floats over the chat with a strip left to tap away.
+  const phone = viewport < 640;
+  const maxSource = docked
+    ? Math.max(SOURCE_MIN, Math.min(880, viewport - navWidth - CHAT_MIN))
+    : phone
+      ? viewport
+      : viewport - 24;
 
   const title = pageTitle(pathname, documents, chats);
   // The panel shows the selected source, or (with none selected) every source in the chat.
@@ -255,7 +262,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
         <div className="flex h-dvh" style={appHeight ? { height: appHeight } : undefined}>
           <Sidebar
             open={navOpen}
-            onClose={() => setNavOpen(false)}
+            onClose={closeNav}
             collapsed={navCollapsed}
             onToggleCollapse={toggleNav}
           />
@@ -299,7 +306,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
           </div>
           {showPanel && (
             <SidePanel
-              width={Math.min(sourceWidth, maxSource)}
+              width={phone ? viewport : Math.min(sourceWidth, maxSource)}
               maxWidth={maxSource}
               docked={docked}
               onWidthChange={changeSourceWidth}

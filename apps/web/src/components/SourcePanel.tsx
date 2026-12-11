@@ -76,7 +76,7 @@ export function SidePanel({ width, maxWidth, docked, onWidthChange, onClose, chi
             else return;
             e.preventDefault();
           }}
-          className="group absolute inset-y-0 -left-1.5 z-10 flex w-3 cursor-col-resize items-center justify-center"
+          className="group absolute inset-y-0 -left-1.5 z-10 flex w-3 cursor-col-resize touch-none items-center justify-center max-sm:hidden pointer-coarse:-left-[22px] pointer-coarse:w-11"
         >
           <span
             className={`h-10 w-1 rounded-full transition-colors ${
